@@ -33,7 +33,7 @@ Windows 已运行原生窗口、生成真实截图和自包含包。Linux x64 �
 
 ## 实现与范围
 
-- `MainPage.awaui` 定义三栏界面与组件 CSS；C# 响应式状态驱动频道、在线列表、未读与消息气泡。矢量图标在 `.awaui` 内手绘。
+- `MainPage.awaui` 定义三栏界面与组件 CSS；C# 响应式状态驱动频道、在线列表、未读与消息气泡。矢量图标在 `.awaui` 内手绘。界面在点阵底上叠加缓慢漂移的蓝/粉/金/薄荷/紫环境色场，顶栏与工作台用半透明背景、`backdrop-filter` 与多层内阴影构成玻璃材质；主按钮、频道选中态、复制按钮等具备悬停抬升、按压缩放与高光变化，复制成功后按钮短暂切换为「已复制 ✓」。
 - 房主通过 Kestrel 承载小型局域网 JSON API；客户端约每 650 ms 检查更新，无变化时不重复传输快照。邀请码、会话令牌和昵称在房主端校验。
 - 每个房间最多 24 人；每频道保留最近 100 条、单条最多 1000 个字符。历史只存在房主进程内存，不写磁盘；关闭房间后清空。
 - 使用明文 HTTP，不是端到端加密工具。请仅用于可信局域网，不要做公网端口转发，也不要发送敏感信息。
@@ -43,3 +43,4 @@ Windows 已运行原生窗口、生成真实截图和自包含包。Linux x64 �
 - **AI 工具**：WorkBuddy AI（代码实现、文案、调试与验证协助）。
 - **依赖**：AwAUI Desktop App / Markup / DevTools `0.3.6` 及其 NuGet 传递依赖，使用 .NET 和 ASP.NET Core 内置能力。DevTools 仅在 Debug 启用。
 - **视觉参考**：[Cell / HeyCell](https://heycell.im/) 的浅暖灰点阵背景、悬浮胶囊导航、大字号中文标题、粉蓝渐变、糖果色圆角图标和带有流动感的彩色丝带插画语言。近场据此重新组织了对话工作台：使用三栏浅色空间、渐变推广卡、彩色消息气泡与自绘矢量丝带插画；所有图标、丝带插画、文案和演示对话均为本项目新写，未复制其网页、图片、Logo 或字体文件。界面使用系统字体。
+- **材质与动效参考**：[Glasswork](https://www.kubai.design/glasswork/) 的 Liquid Glass 语言——彩色环境光透射、`backdrop-filter` 模糊与饱和度提升、左上/右下白色 rim light、内阴影 bevel 和柔和外投影；以及 [21st.dev Motion 目录](https://21st.dev/community/shadcn-directory/motion) 中 microkit / smoothui / microinteractions 一类微交互思路——弹簧缓动按压回弹、悬停抬升、按钮图标位移、频道与卡片状态过渡、消息和提示入场。全部用 AwAUI 原生 CSS（`backdrop-filter`、`@keyframes`、`transition`、`transform`、多层 `box-shadow`）与响应式状态实现，没有引入网页动效库；并在 `prefers-reduced-motion: reduce` 下关闭动画与过渡。

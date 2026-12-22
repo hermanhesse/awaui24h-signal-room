@@ -11,7 +11,7 @@ public partial class MainPage
 {
     static readonly Snapshot Empty = new(-1, [], []);
     readonly State<int> _mode = new(0);
-    readonly State<bool> _demo = new(false), _busy = new(false), _sending = new(false), _healthy = new(false);
+    readonly State<bool> _demo = new(false), _busy = new(false), _sending = new(false), _healthy = new(false), _copied = new(false);
     readonly State<string> _nickname = new(""), _inviteText = new(""), _draft = new(""), _notice = new(""), _channel = new("general");
     readonly State<Member?> _me = new((Member?)null);
     readonly State<Invite?> _invite = new((Invite?)null);
@@ -299,12 +299,19 @@ public partial class MainPage
         try
         {
             await Platform.Clipboard.SetTextAsync(invite.ToString()).ConfigureAwait(false);
-            OnUI(() => { if (_generation == generation && IsMounted) _notice.Value = "邀请地址已复制。发给同一网络下的朋友即可。"; });
+            OnUI(() => { if (_generation == generation && IsMounted) { _notice.Value = "邀请地址已复制。发给同一网络下的朋友即可。"; _copied.Value = true; } });
+            _ = ResetCopiedAsync(generation);
         }
         catch
         {
             OnUI(() => { if (_generation == generation && IsMounted) _notice.Value = $"剪贴板不可用，请手动输入：{invite}"; });
         }
+    }
+
+    async Task ResetCopiedAsync(int generation)
+    {
+        await Task.Delay(1600).ConfigureAwait(false);
+        OnUI(() => { if (_generation == generation && IsMounted) _copied.Value = false; });
     }
 
     void Exit() => ExitWith(_demo.Peek() ? "" : _mode.Peek() == 1 ? "房间已关闭，未保存聊天记录。" : "已离开房间。");
@@ -326,6 +333,7 @@ public partial class MainPage
             _healthy.Value = false;
             _busy.Value = false;
             _sending.Value = false;
+            _copied.Value = false;
             _notice.Value = reason;
             _snapshot.Value = Empty;
             _seen.Value = [0, 0, 0];
