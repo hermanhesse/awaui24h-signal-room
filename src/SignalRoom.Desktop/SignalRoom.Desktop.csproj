@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RootNamespace>SignalRoom.Desktop</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwAUI.Desktop.App" Version="0.3.6" />
+    <PackageReference Include="AwAUI.Markup" Version="0.3.6" />
+    <PackageReference Include="AwAUI.DevTools" Version="0.3.6" Condition="'$(Configuration)' == 'Debug'" />
+    <ProjectReference Include="../SignalRoom.Core/SignalRoom.Core.csproj" />
+  </ItemGroup>
+</Project>

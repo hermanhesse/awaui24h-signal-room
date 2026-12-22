@@ -1,0 +1,334 @@
+@using SignalRoom.Core
+
+<div class="shell">
+    <div class="topbar">
+        <div class="brand">
+            <div class="brandmark">
+                <svg class="brandglyph" viewBox="0 0 32 32" width="27" height="27" fill="none"><path d="M9 17.5L22.5 9M9 17.5L22.5 23" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/><circle cx="9" cy="17.5" r="4.1" fill="#ffffff"/><circle cx="22.5" cy="9" r="3.8" fill="#ff7fae"/><circle cx="22.5" cy="23" r="3.8" fill="#ffd94f"/></svg>
+            </div>
+            <div class="brandtext"><text class="name">近场</text><text class="brand-sub">SIGNAL ROOM</text></div>
+        </div>
+        <div class="nav-pill">
+            <div class="nav-orb"></div>
+            <text class="nav-text">同网空间</text>
+            <div class="nav-sep"></div>
+            <text class="nav-text nav-muted">不注册 · 不经过云端</text>
+        </div>
+        <div class="top-right">
+            <div class="live @(_mode.Value != 0 && _healthy.Value ? "live-on" : "")"><div class="lamp"></div><text class="live-text">@ConnectionLabel</text></div>
+            @if (_mode.Value != 0)
+            {
+                <AwAUI.UI.Button id="leave-room" class="outline top-action" @onclick="Exit">@(_mode.Value == 1 ? "关闭房间" : "离开房间")</AwAUI.UI.Button>
+            }
+        </div>
+    </div>
+
+    <div class="workbench">
+        <div class="sidebar">
+            <div class="side-hero">
+                <div class="hero-orbit">
+                    <svg viewBox="0 0 48 48" width="42" height="42" fill="none"><circle cx="24" cy="24" r="21" stroke="#151518" stroke-width="1.2" stroke-dasharray="2.5 4" opacity=".35"/><circle cx="24" cy="24" r="13" stroke="#244bff" stroke-width="1.5" opacity=".45"/><circle cx="24" cy="24" r="5" fill="#244bff"/><circle cx="39" cy="14" r="4" fill="#ff6ca5"/></svg>
+                </div>
+                <text class="caps">YOUR SPACE</text>
+                <text class="side-heading">同网空间</text>
+                <text class="small side-desc">只和此刻在你身边的人。</text>
+            </div>
+            <div class="side-label"><text class="caps">频道 / CHANNELS</text><text class="index">03</text></div>
+            @foreach (var channel in RoomHost.Channels)
+            {
+                <AwAUI.UI.Button @key="channel.Id" class="channel @(_channel.Value == channel.Id ? "selected" : "")" @onclick="() => Select(channel.Id)">
+                    <div class="channel-inner">
+                        <div class="channel-tile @ChannelTone(channel.Id)"><text class="channel-glyph">#</text></div>
+                        <text class="channel-name">@channel.Name</text>
+                        @if (Unread(channel.Id) > 0) { <div class="unread"><text class="unread-number">@Unread(channel.Id)</text></div> }
+                    </div>
+                </AwAUI.UI.Button>
+            }
+            <div class="sidebar-fill"></div>
+            <div class="local-card">
+                <div class="local-card-top"><div class="shield-dot"></div><text class="local-title">Local by design</text></div>
+                <text class="small local-copy">消息只在本次会话里，关掉房间就清空。</text>
+            </div>
+            <div class="side-user">
+                <div class="avatar tone-0"><text class="avatar-letter">@Initial(_me.Value?.Name ?? "访客")</text></div>
+                <div class="stack user-copy"><text class="member-name">@(_me.Value?.Name ?? "本机访客")</text><text class="small">@IdentityLabel</text></div>
+                <div class="user-dot @(_mode.Value != 0 && _healthy.Value ? "online" : "")"></div>
+            </div>
+        </div>
+
+        <div class="center">
+            @if (_mode.Value == 0)
+            {
+                <div class="entry-scroll">
+                    <div class="entry">
+                        <div class="hero-row">
+                            <div class="hero-copy">
+                                <div class="eyebrow-chip"><div class="eyebrow-dot"></div><text class="eyebrow">LOCAL-FIRST MESSENGER</text></div>
+                                <text class="hero-kicker">不必加好友。</text>
+                                <text class="hero-title">同一个 Wi-Fi，</text>
+                                <text class="hero-title hero-accent">就能开聊。</text>
+                                <text class="hero-sub">把对话留在这张网里。创建房间，邀请身边的人。</text>
+                            </div>
+                            <div class="hero-art">
+                                <svg class="ribbon-art" viewBox="0 0 350 246" width="320" height="225" fill="none">
+                                    <defs>
+                                        <linearGradient id="rbPaper" x1="0" y1="0" x2="350" y2="246" gradientUnits="userSpaceOnUse"><stop stop-color="#EDF3FF"/><stop offset="0.52" stop-color="#FFF0F7"/><stop offset="1" stop-color="#FFF6D7"/></linearGradient>
+                                        <linearGradient id="rbBlue" x1="15" y1="25" x2="335" y2="120" gradientUnits="userSpaceOnUse"><stop stop-color="#173BE7"/><stop offset="0.48" stop-color="#3F73FF"/><stop offset="1" stop-color="#9ABDFF"/></linearGradient>
+                                        <linearGradient id="rbPink" x1="15" y1="210" x2="335" y2="130" gradientUnits="userSpaceOnUse"><stop stop-color="#FF3A92"/><stop offset="0.55" stop-color="#FF71A4"/><stop offset="1" stop-color="#FFC2A4"/></linearGradient>
+                                        <linearGradient id="rbGold" x1="0" y1="135" x2="350" y2="175" gradientUnits="userSpaceOnUse"><stop stop-color="#FFE764"/><stop offset="1" stop-color="#FFB935"/></linearGradient>
+                                        <linearGradient id="rbChrome" x1="0" y1="30" x2="0" y2="190" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF"/><stop offset="0.5" stop-color="#D8DFEC"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+                                    </defs>
+                                    <rect x="0" y="0" width="350" height="246" rx="30" fill="url(#rbPaper)"/>
+                                    <circle cx="299" cy="44" r="44" fill="#FFE36C" opacity="0.42"/>
+                                    <circle cx="42" cy="205" r="48" fill="#B8C8FF" opacity="0.32"/>
+                                    <ellipse cx="175" cy="220" rx="119" ry="12" fill="#C4CCEE" opacity="0.42"/>
+                                    <path d="M-14 169C55 238 107 117 169 149C225 178 276 180 364 91" stroke="url(#rbGold)" stroke-width="25" stroke-linecap="round"/>
+                                    <path d="M-14 167C55 232 107 113 169 145" stroke="#FFF6C9" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+                                    <path d="M-8 112C59 35 95 193 167 109C224 44 274 43 360 125" stroke="url(#rbChrome)" stroke-width="19" stroke-linecap="round"/>
+                                    <path d="M-8 108C59 31 95 189 167 105" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round"/>
+                                    <path d="M10 70C69 15 111 94 179 67C242 43 289 85 354 25" stroke="url(#rbBlue)" stroke-width="28" stroke-linecap="round"/>
+                                    <path d="M12 61C68 14 111 86 177 59" stroke="#B8D0FF" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
+                                    <path d="M0 214C75 198 80 139 147 165C203 187 238 216 350 162" stroke="url(#rbPink)" stroke-width="23" stroke-linecap="round"/>
+                                    <path d="M3 206C71 191 80 131 147 158" stroke="#FFD0E1" stroke-width="3" stroke-linecap="round" opacity="0.8"/>
+                                    <rect x="118" y="44" width="98" height="52" rx="16" fill="#CCD5F2" opacity="0.55"/>
+                                    <rect x="114" y="38" width="98" height="52" rx="16" fill="#FFFFFF"/>
+                                    <circle cx="132" cy="58" r="7" fill="#FF5E9E"/><rect x="146" y="52" width="47" height="5" rx="2.5" fill="#202025"/><rect x="146" y="62" width="30" height="4" rx="2" fill="#C5C5CE"/>
+                                    <circle cx="132" cy="76" r="2.5" fill="#FFD54F"/><circle cx="141" cy="76" r="2.5" fill="#4674FF"/><circle cx="150" cy="76" r="2.5" fill="#41C995"/>
+                                    <rect x="207" y="123" width="109" height="54" rx="17" fill="#A8B7EC" opacity="0.5"/>
+                                    <rect x="202" y="118" width="109" height="54" rx="17" fill="#FFFFFF"/>
+                                    <circle cx="224" cy="145" r="12" fill="#244BFF"/><path d="M218.5 145l4 4 7-8" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                                    <rect x="244" y="134" width="48" height="6" rx="3" fill="#1D1D22"/><rect x="244" y="146" width="32" height="5" rx="2.5" fill="#B9BBC8"/>
+                                    <circle cx="49" cy="170" r="23" fill="#FFDC5D"/><path d="M39 164h20a4 4 0 0 1 4 4v7a4 4 0 0 1-4 4h-8l-7 5v-5h-5a4 4 0 0 1-4-4v-7a4 4 0 0 1 4-4z" fill="#18181B"/><circle cx="44" cy="171.5" r="1.8" fill="#FFE36C"/><circle cx="52" cy="171.5" r="1.8" fill="#FFE36C"/><circle cx="60" cy="171.5" r="1.8" fill="#FFE36C"/>
+                                    <path d="M315 47l3.5 8 8 3.5-8 3.5-3.5 8-3.5-8-8-3.5 8-3.5 3.5-8z" fill="#244BFF"/>
+                                    <circle cx="33" cy="68" r="5" fill="#FF5D9B"/><path d="M70 25l9 0M74.5 20.5l0 9" stroke="#17171B" stroke-width="2.2" stroke-linecap="round"/>
+                                </svg>
+                            </div>
+                        </div>
+                        <div class="entry-form">
+                            <div class="form-top"><text class="form-heading">进入你的同网空间</text><div class="step-chip"><text class="step-text">约 30 秒</text></div></div>
+                            <div class="form-grid">
+                                <div class="form-block"><text class="form-label">你的昵称</text><input id="nickname" class="field" placeholder="1–20 个字符" @bind="_nickname" /></div>
+                                <div class="form-block"><text class="form-label">邀请地址 · 加入时填写</text><input id="invite-address" class="field" placeholder="signal://…" @bind="_inviteText" @onsubmit="Join" /></div>
+                            </div>
+                            <div class="entry-actions">
+                                <AwAUI.UI.Button id="create-room" class="primary form-action" @onclick="Create">@(_busy.Value ? "连接中…" : "创建房间")</AwAUI.UI.Button>
+                                <AwAUI.UI.Button id="join-room" class="dark form-action" @onclick="Join">加入房间</AwAUI.UI.Button>
+                            </div>
+                            @if (_notice.Value.Length > 0) { <text class="notice" role="status">@_notice.Value</text> }
+                            <text class="form-foot">一台设备做房主 · 无需注册 · 同一局域网即可加入</text>
+                        </div>
+                        <div class="feature-row">
+                            <div class="feature-card">
+                                <div class="feature-icon f-blue"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l16-6-5 14-4-6-7-2z"/></svg></div>
+                                <div class="stack feature-copy"><text class="feature-title">开房即用</text><text class="small">点一下，成为房主。</text></div>
+                            </div>
+                            <div class="feature-card">
+                                <div class="feature-icon f-pink"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 13.9a3.2 3.2 0 0 0 4.5 0l4-4a3.2 3.2 0 0 0-4.5-4.5l-2 2m2 2.7a3.2 3.2 0 0 0-4.5 0l-4 4a3.2 3.2 0 0 0 4.5 4.5l2-2"/></svg></div>
+                                <div class="stack feature-copy"><text class="feature-title">邀请即达</text><text class="small">发个地址，就能加入。</text></div>
+                            </div>
+                            <div class="feature-card">
+                                <div class="feature-icon f-gold"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-2.9 7.8-7 10-4.1-2.2-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg></div>
+                                <div class="stack feature-copy"><text class="feature-title">关房即清</text><text class="small">不留记录，不存云端。</text></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="chat-head">
+                    <div class="chat-tile @ChannelTone(CurrentChannel.Id)"><text class="chat-hash">#</text></div>
+                    <div class="stack head-copy"><text class="chat-title">@CurrentChannel.Name</text><text class="small">@CurrentChannel.Note</text></div>
+                    <div class="chat-head-fill"></div>
+                    <div class="tag"><div class="tag-dot"></div><text class="tag-text">@(_demo.Value ? "演示空间" : "局域网直连")</text></div>
+                </div>
+                <Div Class="transcript" ScrollController="@_scroller">
+                    <div class="transcript-body">
+                        <div class="dayline"><div class="rule"></div><text class="caps">@TranscriptDate</text><div class="rule"></div></div>
+                        <div class="intro">
+                            <div class="intro-glyph"><text class="intro-hash">#</text></div>
+                            <div class="stack intro-copy"><text class="intro-title">@CurrentChannel.Name</text><text class="intro-note">@CurrentChannel.Note</text></div>
+                            <div class="intro-badge"><text class="intro-badge-text">@OnlineCount 人在线</text></div>
+                        </div>
+                        @if (VisibleMessages.Length == 0)
+                        {
+                            <div class="empty-messages"><text class="small">还没有消息，发一句开启对话。</text></div>
+                        }
+                        @foreach (var item in VisibleMessages)
+                        {
+                            <div @key="item.Id" class="message @MessageAlignment(item)">
+                                <div class="avatar @Tone(item.Sender.Tone)"><text class="avatar-letter">@Initial(item.Sender.Name)</text></div>
+                                <div class="message-body">
+                                    <div class="message-meta"><text class="message-who">@item.Sender.Name</text><text class="message-time">@item.Time.ToLocalTime().ToString("HH:mm")</text></div>
+                                    <div class="bubble @MessageTone(item)"><text class="bubble-copy">@item.Text</text></div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </Div>
+                <div class="composer-area">
+                    @if (_notice.Value.Length > 0) { <text class="notice" role="status">@_notice.Value</text> }
+                    <div class="composer">
+                        <input id="message-draft" class="composer-input" placeholder="输入消息…" aria-label="聊天消息" @bind="_draft" @onsubmit="Send" enterkeyhint="send" />
+                        <AwAUI.UI.Button id="send-message" class="primary send" @onclick="Send">
+                            <div class="send-inner"><text class="send-label">发送</text><svg class="send-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-7-7 17-3-7-8-3zm8 3L21 4"/></svg></div>
+                        </AwAUI.UI.Button>
+                    </div>
+                    <div class="composer-foot"><text class="small">ENTER 发送</text><text class="small">@DraftLength / 1000</text></div>
+                </div>
+            }
+        </div>
+
+        <div class="right">
+            @if (_mode.Value == 0)
+            {
+                <div class="right-head"><text class="caps">SESSION / 速览</text><text class="right-title">房间里有什么？</text></div>
+                <div class="promo-card">
+                    <div class="promo-top"><text class="promo-cap">PRIVATE BY DEFAULT</text><div class="promo-spark"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z"/></svg></div></div>
+                    <text class="promo-title">只邀请，</text>
+                    <text class="promo-title">不打扰。</text>
+                    <text class="promo-copy">一间房，三个频道。只有拿到邀请地址的人，才能走进来。</text>
+                    <div class="promo-chips"><div class="promo-chip"><text class="promo-chip-text">24 人</text></div><div class="promo-chip"><text class="promo-chip-text">3 频道</text></div><div class="promo-chip"><text class="promo-chip-text">0 云端</text></div></div>
+                </div>
+                <div class="right-section-label"><text class="caps">HOW IT WORKS</text></div>
+                <div class="tip-card"><div class="tip-num t-blue"><text class="tip-num-text">01</text></div><div class="stack tip-copy"><text class="tip-title">成为房主</text><text class="small">创建房间，邀请地址自动生成。</text></div></div>
+                <div class="tip-card"><div class="tip-num t-pink"><text class="tip-num-text">02</text></div><div class="stack tip-copy"><text class="tip-title">喊来朋友</text><text class="small">同一 Wi-Fi，输入邀请即可。</text></div></div>
+                <div class="tip-card"><div class="tip-num t-gold"><text class="tip-num-text">03</text></div><div class="stack tip-copy"><text class="tip-title">聊完即散</text><text class="small">不注册，也不留下聊天记录。</text></div></div>
+                <div class="right-fill"></div>
+                <div class="local-note"><div class="local-line"></div><text class="caps">SESSION ONLY</text><text class="small local-copy">适合可信的局域网。不建议在公共 Wi-Fi 使用。</text></div>
+            }
+            else
+            {
+                <div class="right-head"><text class="caps">INVITATION</text><text class="right-title">把附近的人叫进来</text></div>
+                <div class="invite-card">
+                    <div class="invite-top"><div class="invite-icon"><svg class="link-icon" viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 13.9a3.2 3.2 0 0 0 4.5 0l4-4a3.2 3.2 0 0 0-4.5-4.5l-2 2m2 2.7a3.2 3.2 0 0 0-4.5 0l-4 4a3.2 3.2 0 0 0 4.5 4.5l2-2"/></svg></div><text class="invite-label">ONE ROOM · ONE LINK</text></div>
+                    <text class="invite-title">邀请附近的人</text>
+                    <text class="invite-copy">@InviteHint</text>
+                    @if (_invite.Value is not null && !_demo.Value)
+                    {
+                        <div class="invite-code"><text class="code-caption">ROOM CODE</text><text class="code-value">@_invite.Value.Code</text><text class="code-address">@_invite.Value.Address.Authority</text></div>
+                        <AwAUI.UI.Button id="copy-invite" class="copy copy-main" @onclick="Copy">复制邀请地址</AwAUI.UI.Button>
+                        @if (_addresses.Value.Length > 1)
+                        {
+                            <AwAUI.UI.Button class="copy copy-ghost" @onclick="NextAddress">@AddressLabel</AwAUI.UI.Button>
+                        }
+                    }
+                    else
+                    {
+                        <div class="invite-code"><text class="code-caption">ROOM CODE</text><text class="code-value">@(_demo.Value ? "FIELD01" : "— — —")</text><text class="code-address">@(_demo.Value ? "演示地址 · 不建立连接" : "创建房间后生成")</text></div>
+                    }
+                </div>
+                <div class="members-head"><text class="caps">在线成员 / ONLINE</text><div class="member-count"><text class="member-count-text">@OnlineCount</text></div></div>
+                <div class="member-scroll">
+                    @if (_snapshot.Value.Members.Length == 0)
+                    {
+                        <text class="small">开启房间后，成员会出现在这里。</text>
+                    }
+                    @foreach (var member in _snapshot.Value.Members)
+                    {
+                        <div @key="member.Id" class="member-row">
+                            <div class="avatar @Tone(member.Tone)"><text class="avatar-letter">@Initial(member.Name)</text></div>
+                            <div class="stack member-copy"><text class="member-name">@member.Name</text><text class="small">@MemberRole(member)</text></div>
+                            <div class="user-dot online"></div>
+                        </div>
+                    }
+                </div>
+                <div class="right-fill"></div>
+                <div class="local-note"><div class="local-line"></div><text class="caps">SESSION ONLY</text><text class="small local-copy">消息仅保存在房主内存中，关闭房间后清空。请只在可信网络使用。</text></div>
+            }
+        </div>
+    </div>
+    <div class="statusbar"><text class="status-text">SIGNAL ROOM / 近场</text><text class="status-text">@(_demo.Value ? "演示数据 · 不连接网络" : "同网通信 · 不经过云端")</text><text class="status-text">AWAUI NATIVE · V1.0</text></div>
+</div>
+
+<style>
+.shell { width: 100%; height: 100%; display: flex; flex-direction: column; background-color: #f2f2ef; background-image: radial-gradient(#d5d5d1 1px, transparent 1px); background-size: 19px 19px; color: #161619; font-family: "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif; font-size: 14px; }
+.topbar { height: 54px; flex-shrink: 0; margin: 16px 22px 0; padding: 0 10px 0 8px; display: flex; flex-direction: row; align-items: center; justify-content: space-between; background-color: rgba(255,255,255,0.94); border: 1px solid #e8e8e4; border-radius: 19px; box-shadow: 0 8px 26px rgba(30,30,38,0.06); }
+.brand, .brandtext, .top-right, .live, .nav-pill, .side-user, .local-card-top, .channel-inner, .chat-head, .dayline, .message-meta, .composer, .send-inner, .composer-foot, .members-head, .member-row, .statusbar, .entry-actions, .form-top, .promo-top, .promo-chips, .invite-top, .feature-card { display: flex; flex-direction: row; align-items: center; }
+.stack { display: flex; flex-direction: column; min-width: 0; }
+.brand { gap: 10px; } .brandtext { gap: 9px; } .brandmark { width: 35px; height: 35px; flex-shrink: 0; border-radius: 12px; background-color: #161619; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(15,15,22,0.16); }
+.brandglyph { color: #ffffff; } .name { font-size: 20px; font-weight: 700; letter-spacing: 0.5px; } .brand-sub { font-size: 9px; letter-spacing: 1.7px; color: #929299; font-weight: 600; margin-top: 2px; }
+.nav-pill { height: 34px; padding: 0 13px; gap: 8px; border-radius: 12px; background-color: #f4f4f2; border: 1px solid #eeeeeb; }
+.nav-orb { width: 7px; height: 7px; border-radius: 4px; background-color: #ff6ba4; box-shadow: 0 0 0 3px rgba(255,107,164,0.14); } .nav-text { font-size: 11px; color: #2b2b31; font-weight: 600; } .nav-muted { color: #8b8b92; font-weight: 400; } .nav-sep { width: 1px; height: 12px; background-color: #dadad6; }
+.top-right { gap: 8px; } .live { height: 32px; padding: 0 11px; gap: 7px; border-radius: 11px; border: 1px solid #e8e8e4; background-color: #f7f7f5; } .live-on { background-color: #edf9f2; border-color: #ccebd9; } .live-text { font-size: 11px; color: #63636b; font-weight: 600; } .live-on .live-text { color: #137347; }
+.lamp { width: 6px; height: 6px; flex-shrink: 0; border-radius: 4px; background-color: #b8b8b8; } .live-on .lamp { background-color: #20b26b; }
+.workbench { flex: 1; min-height: 0; margin: 13px 22px 0; display: flex; flex-direction: row; border-radius: 25px; overflow: hidden; border: 1px solid #e6e6e2; background-color: #ffffff; box-shadow: 0 22px 54px rgba(28,28,38,0.09), 0 3px 10px rgba(28,28,38,0.035); }
+.sidebar { width: 212px; flex-shrink: 0; background-color: #f8f8f6; border-right: 1px solid #ecece8; padding: 15px 11px 12px; display: flex; flex-direction: column; }
+.side-hero { padding: 14px 13px 13px; border-radius: 18px; border: 1px solid #ffffff; background-image: linear-gradient(135deg,#eef3ff,#fff1f8 56%,#fff6d8); box-shadow: 0 5px 14px rgba(75,80,120,0.06); display: flex; flex-direction: column; gap: 3px; }
+.hero-orbit { align-self: flex-end; margin-bottom: -4px; } .caps { color: #8e8e96; font-size: 9px; letter-spacing: 1.1px; font-weight: 700; white-space: nowrap; } .side-heading { font-size: 20px; font-weight: 700; color: #161619; letter-spacing: 0.2px; } .small { color: #878790; font-size: 11px; } .side-desc { line-height: 1.45; }
+.side-label { margin-top: 21px; margin-bottom: 8px; padding: 0 7px; display: flex; flex-direction: row; align-items: center; justify-content: space-between; } .index { color: #a3a3aa; font-size: 9px; font-weight: 600; }
+.channel { flex-shrink: 0; width: 100%; height: 46px; padding: 0 8px; margin-bottom: 5px; border: 1px solid transparent; border-radius: 14px; background-color: transparent; color: #56565e; cursor: pointer; }
+.channel:hover { background-color: #ededeb; } .channel.selected { background-color: #17171b; color: #ffffff; box-shadow: 0 8px 18px rgba(20,20,28,0.16); }
+.channel:focus-visible, .primary:focus-visible, .dark:focus-visible, .outline:focus-visible { border: 1px solid #244bff; }
+.channel-inner { width: 100%; gap: 9px; } .channel-tile { width: 29px; height: 29px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; } .tile-mint { background-color: #d4f4e2; } .tile-lilac { background-color: #e0ddff; } .tile-butter { background-color: #ffedb2; }
+.channel-glyph { font-size: 14px; font-weight: 700; color: #1e3f34; } .tile-lilac .channel-glyph { color: #37338e; } .tile-butter .channel-glyph { color: #7a5a10; }
+.channel-name { flex: 1; text-align: left; font-size: 12px; font-weight: 600; } .unread { border-radius: 8px; padding: 2px 6px; background-color: #ff6ba4; } .unread-number { color: #ffffff; font-size: 9px; font-weight: 700; }
+.sidebar-fill, .right-fill, .chat-head-fill { flex: 1; min-height: 6px; }
+.local-card { padding: 10px; border-radius: 14px; border: 1px solid #eaeae6; background-color: #ffffff; display: flex; flex-direction: column; gap: 5px; margin-bottom: 11px; }
+.local-card-top { gap: 6px; } .shield-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #244bff; } .local-title { font-size: 11px; font-weight: 700; color: #2d2d35; } .local-copy { line-height: 1.55; }
+.side-user { border-top: 1px solid #e9e9e5; padding: 11px 3px 0; gap: 8px; } .user-copy { flex: 1; gap: 2px; } .user-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #c7c7cb; flex-shrink: 0; } .user-dot.online { background-color: #22b573; }
+.center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background-color: #ffffff; }
+.entry-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.entry { padding: 27px 30px 23px; display: flex; flex-direction: column; }
+.hero-row { display: flex; flex-direction: row; align-items: center; gap: 10px; }
+.hero-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; }
+.eyebrow-chip { height: 24px; padding: 0 9px; border-radius: 8px; background-color: #f1f1ef; border: 1px solid #e9e9e5; display: flex; flex-direction: row; align-items: center; gap: 6px; margin-bottom: 12px; }
+.eyebrow-dot { width: 5px; height: 5px; border-radius: 3px; background-color: #244bff; } .eyebrow { color: #5c5c65; font-size: 9px; font-weight: 700; letter-spacing: 1.25px; }
+.hero-kicker { font-size: 15px; font-weight: 600; color: #71717a; margin-bottom: 2px; } .hero-title { font-size: 38px; font-weight: 700; line-height: 1.22; color: #141417; letter-spacing: -0.8px; white-space: nowrap; } .hero-accent { color: #244bff; }
+.hero-sub { margin-top: 11px; color: #72727a; font-size: 12px; line-height: 1.75; max-width: 360px; white-space: normal; }
+.hero-art { width: 316px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; } .ribbon-art { display: block; }
+.entry-form { margin-top: 14px; padding: 15px 17px 13px; border-radius: 21px; border: 1px solid #e7e7e3; background-color: #fbfbfa; box-shadow: 0 10px 26px rgba(35,35,48,0.055); display: flex; flex-direction: column; }
+.form-top { justify-content: space-between; margin-bottom: 10px; } .form-heading { font-size: 14px; font-weight: 700; color: #1a1a1e; } .step-chip { padding: 3px 8px; border-radius: 8px; background-color: #fff0f5; border: 1px solid #ffdbe7; } .step-text { color: #d23e78; font-size: 9px; font-weight: 700; letter-spacing: 0.4px; }
+.form-grid { display: flex; flex-direction: row; gap: 10px; } .form-block { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; } .form-label { font-size: 10px; font-weight: 600; color: #666670; }
+.field { width: 100%; height: 40px; padding: 0 11px; border: 1px solid #e3e3df; border-radius: 12px; background-color: #ffffff; color: #1d1d22; font-size: 12px; } .field:focus { border-color: #244bff; }
+.entry-actions { gap: 8px; margin-top: 12px; } .form-action { flex: 1; height: 41px; border-radius: 13px; font-size: 12px; font-weight: 700; cursor: pointer; }
+.primary { border: 1px solid #ff6ba4; background-color: #ff6ba4; background-image: linear-gradient(135deg,#ff4394,#ff87ad); color: #ffffff; box-shadow: 0 7px 16px rgba(255,75,147,0.24); } .primary:hover { background-image: linear-gradient(135deg,#ff2f86,#ff75a1); } .primary:active { background-image: linear-gradient(135deg,#e92d7a,#f46a96); }
+.dark { border: 1px solid #17171b; background-color: #17171b; color: #ffffff; box-shadow: 0 6px 14px rgba(20,20,26,0.13); } .dark:hover { background-color: #29292f; }
+.outline { border-radius: 11px; border: 1px solid #e2e2dd; background-color: #ffffff; color: #32323a; font-size: 11px; font-weight: 600; padding: 7px 11px; cursor: pointer; } .outline:hover { background-color: #f4f4f2; } .top-action { height: 32px; padding: 0 12px; }
+.notice { margin-top: 8px; padding: 6px 9px; border: 1px solid #ffd5e2; border-radius: 9px; background-color: #fff1f5; color: #b82d61; font-size: 11px; line-height: 1.45; white-space: normal; }
+.form-foot { margin-top: 8px; color: #9a9aa2; font-size: 9px; letter-spacing: 0.2px; }
+.feature-row { display: flex; flex-direction: row; gap: 9px; margin-top: 14px; }
+.feature-card { flex: 1; min-width: 0; gap: 8px; padding: 9px 10px; border: 1px solid #ecece8; border-radius: 15px; background-color: #fcfcfb; }
+.feature-icon { width: 31px; height: 31px; flex-shrink: 0; border-radius: 10px; display: flex; align-items: center; justify-content: center; } .f-blue { background-color: #dce6ff; color: #244bff; } .f-pink { background-color: #ffe0ed; color: #e93c82; } .f-gold { background-color: #ffefba; color: #9b700e; }
+.feature-copy { gap: 2px; min-width: 0; } .user-copy { gap: 2px; } .head-copy { gap: 2px; } .intro-copy { gap: 2px; } .tip-copy { gap: 2px; } .member-copy { gap: 2px; } .feature-title { font-size: 11px; font-weight: 700; color: #2a2a30; }
+.chat-head { height: 76px; flex-shrink: 0; gap: 11px; padding: 0 23px; border-bottom: 1px solid #efefeb; background-color: #ffffff; }
+.chat-tile { width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; } .chat-hash { font-size: 18px; font-weight: 700; color: #1e3f34; } .tile-lilac .chat-hash { color: #37338e; } .tile-butter .chat-hash { color: #7a5a10; }
+.head-copy { gap: 3px; } .chat-title { font-size: 20px; font-weight: 700; color: #161619; letter-spacing: 0.2px; }
+.tag { height: 28px; padding: 0 10px; gap: 6px; border-radius: 10px; border: 1px solid #e3e7ff; background-color: #f0f3ff; flex-shrink: 0; } .tag-dot { width: 6px; height: 6px; border-radius: 3px; background-color: #244bff; } .tag-text { font-size: 10px; font-weight: 600; color: #2e4ac2; }
+.transcript { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; background-color: #ffffff; } .transcript-body { display: flex; flex-direction: column; padding: 16px 23px 13px; }
+.dayline { gap: 10px; margin: 0 0 14px; } .rule { height: 1px; flex: 1; background-color: #ededeb; }
+.intro { display: flex; flex-direction: row; align-items: center; gap: 11px; padding: 12px 13px; border: 1px solid #e9e7f5; border-radius: 17px; background-image: linear-gradient(110deg,#eef3ff,#fff1f8 58%,#fff8e2); margin-bottom: 16px; }
+.intro-glyph { width: 35px; height: 35px; border-radius: 11px; background-color: #ffffff; border: 1px solid rgba(255,255,255,0.9); display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 10px rgba(55,65,120,0.07); flex-shrink: 0; } .intro-hash { font-size: 17px; font-weight: 700; color: #244bff; }
+.intro-copy { flex: 1; gap: 2px; } .intro-title { font-size: 15px; font-weight: 700; color: #1c1c23; } .intro-note { color: #767684; font-size: 11px; }
+.intro-badge { padding: 5px 9px; border-radius: 9px; background-color: rgba(255,255,255,0.72); border: 1px solid rgba(255,255,255,0.9); } .intro-badge-text { font-size: 10px; font-weight: 600; color: #4c4c62; white-space: nowrap; }
+.empty-messages { padding: 10px 0; } .message { display: flex; flex-direction: row; align-items: flex-start; gap: 8px; margin-bottom: 12px; } .message.mine { flex-direction: row-reverse; } .message.mine .message-body { align-items: flex-end; }
+.message-body { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 77%; gap: 4px; } .message-meta { gap: 7px; } .message-who { color: #55555e; font-size: 10px; font-weight: 600; } .message-time { color: #a1a1a9; font-size: 9px; }
+.avatar { width: 33px; height: 33px; border-radius: 11px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; } .avatar-letter { font-size: 12px; font-weight: 700; } .tone-0 { background-color: #d6f4e3; color: #176040; } .tone-1 { background-color: #e0ddff; color: #39348f; } .tone-2 { background-color: #ffe0cd; color: #914722; } .tone-3 { background-color: #ffe0ed; color: #90285a; } .tone-4 { background-color: #fff0bb; color: #77590e; }
+.bubble { background-color: #f4f4f2; border: 1px solid #e8e8e4; border-radius: 15px; border-bottom-left-radius: 5px; padding: 8px 12px; min-width: 0; max-width: 100%; } .bubble.own-bubble { background-color: #244bff; background-image: linear-gradient(135deg,#1e42f1,#4471ff); border: 1px solid #244bff; border-radius: 15px; border-bottom-left-radius: 15px; border-bottom-right-radius: 5px; box-shadow: 0 5px 12px rgba(36,75,255,0.16); }
+.bubble-copy { font-size: 12px; line-height: 1.55; color: #2b2b31; white-space: pre-wrap; overflow-wrap: anywhere; } .own-bubble .bubble-copy { color: #ffffff; }
+.composer-area { padding: 10px 23px 11px; border-top: 1px solid #efefeb; background-color: #fbfbfa; flex-shrink: 0; }
+.composer { gap: 7px; background-color: #ffffff; border: 1px solid #e2e2dd; border-radius: 16px; padding: 5px 5px 5px 12px; box-shadow: 0 6px 16px rgba(30,30,40,0.045); }
+.composer-input { flex: 1; min-width: 0; height: 36px; padding: 0 4px; border: 1px solid transparent; border-radius: 8px; background-color: #ffffff; color: #202025; font-size: 12px; } .composer-input:focus { border-color: #b9c6ff; }
+.send { min-width: 81px; height: 36px; padding: 0 11px; border-radius: 11px; box-shadow: 0 5px 12px rgba(255,75,147,0.22); } .send-inner { gap: 5px; justify-content: center; } .send-label { font-size: 11px; font-weight: 700; } .send-icon { color: #ffffff; }
+.composer-foot { margin-top: 5px; justify-content: space-between; }
+.right { width: 252px; flex-shrink: 0; padding: 20px 14px 12px; border-left: 1px solid #ecece8; background-color: #f8f8f6; display: flex; flex-direction: column; min-height: 0; }
+.right-head { display: flex; flex-direction: column; gap: 4px; margin: 0 2px 13px; } .right-title { font-size: 17px; font-weight: 700; color: #17171b; letter-spacing: 0.1px; }
+.promo-card { padding: 16px; border-radius: 21px; background-color: #244bff; background-image: linear-gradient(145deg,#1636df,#3568ff 58%,#8aa9ff); color: #ffffff; box-shadow: 0 14px 28px rgba(36,75,255,0.23); display: flex; flex-direction: column; gap: 2px; }
+.promo-top { justify-content: space-between; margin-bottom: 10px; } .promo-cap { font-size: 8px; font-weight: 700; letter-spacing: 1.2px; color: rgba(255,255,255,0.75); } .promo-spark { width: 27px; height: 27px; border-radius: 9px; background-color: rgba(255,255,255,0.17); display: flex; align-items: center; justify-content: center; color: #ffffff; }
+.promo-title { font-size: 25px; font-weight: 700; line-height: 1.24; color: #ffffff; } .promo-copy { margin-top: 9px; font-size: 11px; line-height: 1.65; color: rgba(255,255,255,0.8); white-space: normal; }
+.promo-chips { gap: 5px; margin-top: 14px; } .promo-chip { flex: 1; padding: 6px 0; border-radius: 9px; background-color: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.15); display: flex; justify-content: center; } .promo-chip-text { color: #ffffff; font-size: 9px; font-weight: 600; white-space: nowrap; }
+.right-section-label { margin: 16px 2px 7px; }
+.tip-card { display: flex; flex-direction: row; align-items: center; gap: 9px; padding: 9px 8px; margin-bottom: 6px; border-radius: 14px; border: 1px solid #ecece8; background-color: #ffffff; } .tip-num { width: 29px; height: 29px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; } .t-blue { background-color: #e0e8ff; } .t-pink { background-color: #ffe0ed; } .t-gold { background-color: #fff0bc; } .tip-num-text { font-size: 9px; font-weight: 700; color: #244bff; } .t-pink .tip-num-text { color: #d23d7d; } .t-gold .tip-num-text { color: #8b650d; }
+.tip-copy { gap: 2px; min-width: 0; } .tip-title { font-size: 11px; font-weight: 700; color: #2a2a31; }
+.invite-card { padding: 14px; border-radius: 21px; background-color: #244bff; background-image: linear-gradient(145deg,#1636df,#3568ff 58%,#8aa9ff); color: #ffffff; box-shadow: 0 14px 28px rgba(36,75,255,0.22); display: flex; flex-direction: column; gap: 5px; }
+.invite-top { gap: 8px; margin-bottom: 5px; } .invite-icon { width: 31px; height: 31px; border-radius: 10px; background-color: rgba(255,255,255,0.17); display: flex; align-items: center; justify-content: center; } .link-icon { color: #ffffff; } .invite-label { color: rgba(255,255,255,0.72); font-size: 8px; font-weight: 700; letter-spacing: 1.1px; }
+.invite-title { color: #ffffff; font-size: 17px; font-weight: 700; } .invite-copy { color: rgba(255,255,255,0.8); font-size: 10px; line-height: 1.6; white-space: normal; margin-bottom: 4px; }
+.invite-code { padding: 9px 10px; border-radius: 13px; background-color: rgba(11,26,100,0.32); border: 1px solid rgba(255,255,255,0.19); display: flex; flex-direction: column; gap: 2px; } .code-caption { color: rgba(255,255,255,0.62); font-size: 8px; font-weight: 700; letter-spacing: 1.25px; } .code-value { color: #ffffff; font-size: 21px; font-weight: 700; letter-spacing: 2.5px; } .code-address { color: rgba(255,255,255,0.72); font-size: 10px; }
+.copy { width: 100%; height: 32px; border-radius: 10px; font-size: 10px; font-weight: 700; cursor: pointer; } .copy-main { border: 1px solid #ffffff; background-color: #ffffff; color: #1d2a63; } .copy-main:hover { background-color: #f1f4ff; } .copy-ghost { border: 1px solid rgba(255,255,255,0.25); background-color: rgba(255,255,255,0.09); color: #ffffff; margin-top: 1px; } .copy-ghost:hover { background-color: rgba(255,255,255,0.18); }
+.members-head { padding: 0 2px; margin-top: 17px; margin-bottom: 7px; justify-content: space-between; gap: 5px; } .member-count { min-width: 21px; height: 19px; padding: 0 6px; border: 1px solid #244bff; border-radius: 7px; background-color: #244bff; flex-shrink: 0; display: flex; align-items: center; justify-content: center; } .member-count-text { font-size: 9px; font-weight: 700; color: #ffffff; }
+.member-scroll { min-height: 0; overflow-y: auto; padding: 0 2px; } .member-row { gap: 8px; padding: 7px 0; border-bottom: 1px solid #ecece8; } .member-copy { flex: 1; gap: 2px; min-width: 0; } .member-name { color: #2a2a31; font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.local-note { display: flex; flex-direction: column; gap: 5px; padding-bottom: 1px; } .local-line { height: 1px; background-color: #e4e4e0; margin-bottom: 4px; }
+.statusbar { height: 27px; flex-shrink: 0; margin: 0 22px; justify-content: space-between; gap: 8px; } .status-text { color: #9a9aa0; font-size: 8px; letter-spacing: 0.7px; font-weight: 600; }
+@media (max-width: 1080px) { .sidebar { width: 178px; padding-left: 8px; padding-right: 8px; } .right { width: 211px; padding-left: 10px; padding-right: 10px; } .hero-title { font-size: 32px; } .hero-art { width: 276px; } .ribbon-art { width: 280px; height: 197px; } .entry { padding-left: 22px; padding-right: 22px; } .nav-pill { display: none; } .feature-copy .small { display: none; } .form-grid { flex-direction: column; } }
+@media (max-width: 850px) { .sidebar { width: 145px; } .right { width: 174px; } .hero-art { display: none; } .brand-sub { display: none; } .hero-title { font-size: 30px; } .chat-head, .composer-area, .transcript-body { padding-left: 15px; padding-right: 15px; } .statusbar { margin-left: 10px; margin-right: 10px; } .feature-card { padding-left: 6px; padding-right: 6px; } .promo-title { font-size: 20px; } }
+</style>
