@@ -1,6 +1,6 @@
 @using SignalRoom.Core
 
-<div class="shell" @onwheel="OnWheel">
+<div class="shell layout-@_layout.Value @(_layout.Value == "mobile" ? "m-" + _mobilePage.Value : "") @(_rightOpen.Value ? "r-open" : "")" @onwheel="OnWheel">
     <div class="ambient" aria-hidden="true">
         <div class="orb orb-blue"></div>
         <div class="orb orb-pink"></div>
@@ -8,8 +8,8 @@
         <div class="orb orb-mint"></div>
         <div class="orb orb-violet"></div>
     </div>
-    <div class="frame">
-        <div class="device-bar">
+    <div class="window">
+        <div class="titlebar">
             <div class="bar-left">
                 <div class="brand">
                     <div class="brandmark">
@@ -17,15 +17,22 @@
                     </div>
                     <div class="brandtext"><text class="name">近场</text><text class="brand-sub">SIGNAL ROOM</text></div>
                 </div>
-                <div class="bar-pills">
-                    <div class="icon-chip" title="AwAUI 原生界面"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg></div>
-                    <div class="icon-chip" title="仅局域网"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5a12 12 0 0 1 16 0M7 12.8a7.5 7.5 0 0 1 10 0M10 16a3.2 3.2 0 0 1 4 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></svg></div>
-                </div>
             </div>
-            <div class="device-pill">
-                <div class="cam-dot"></div>
-                <div class="speaker"><div class="spk"></div><div class="spk"></div><div class="spk"></div><div class="spk"></div><div class="spk"></div><div class="spk"></div></div>
-                <div class="pill-dots"><div class="pd pd-pink"></div><div class="pd pd-green"></div><div class="pd pd-gray"></div></div>
+            <div class="bar-center">
+                <div class="layout-switch" role="group" aria-label="窗口模式">
+                    <AwAUI.UI.Button id="layout-desktop" class="ls-btn @(_layout.Value == "desktop" ? "ls-on" : "")" @onclick="UseDesktop" title="宽屏三栏布局">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.6"/><path d="M9 4.5v15M15 4.5v15"/></svg>
+                        <text class="ls-label">宽屏</text>
+                    </AwAUI.UI.Button>
+                    <AwAUI.UI.Button id="layout-compact" class="ls-btn @(_layout.Value == "compact" ? "ls-on" : "")" @onclick="UseCompact" title="紧凑双栏，侧面板从右侧滑出">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.6"/><path d="M9 4.5v15"/></svg>
+                        <text class="ls-label">紧凑</text>
+                    </AwAUI.UI.Button>
+                    <AwAUI.UI.Button id="layout-mobile" class="ls-btn @(_layout.Value == "mobile" ? "ls-on" : "")" @onclick="UseMobile" title="手机单栏布局，底部标签导航">
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2.5" width="10" height="19" rx="3"/><path d="M11 18.2h2"/></svg>
+                        <text class="ls-label">手机</text>
+                    </AwAUI.UI.Button>
+                </div>
             </div>
             <div class="bar-right">
                 <div class="zoom-group">
@@ -53,6 +60,12 @@
                     <AwAUI.UI.Button id="rail-avatar" class="rail-btn @(_avatarOpen.Value ? "rail-on" : "")" @onclick="ToggleAvatar" title="编辑头像"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.5 3.7-5 7-5s6 1.5 7 5"/></svg></AwAUI.UI.Button>
                 </div>
                 <div class="side-main">
+                    <div class="mobile-list-head mobile-only">
+                        <div class="stack mlh-copy"><text class="mlh-title">消息</text><text class="small">@(_mode.Value == 0 ? "尚未加入房间" : $"{OnlineCount} 人在线 · 3 个频道")</text></div>
+                        <AwAUI.UI.Button id="mobile-avatar" class="avatar-btn" @onclick="ToggleAvatar" title="编辑头像">
+                            <div class="avatar @Tone(MyTone) @(MyAvatar.Length > 0 ? "avatar-emoji" : "avatar-letter")"><text class="avatar-glyph">@(MyAvatar.Length > 0 ? MyAvatar : Initial(_me.Value?.Name ?? "访客"))</text></div>
+                        </AwAUI.UI.Button>
+                    </div>
                     <div class="side-hero">
                         <div class="hero-orbit">
                             <svg viewBox="0 0 48 48" width="36" height="36" fill="none"><circle cx="24" cy="24" r="21" stroke="#151518" stroke-width="1.2" stroke-dasharray="2.5 4" opacity=".35"/><circle cx="24" cy="24" r="13" stroke="#244bff" stroke-width="1.5" opacity=".45"/><circle cx="24" cy="24" r="5" fill="#244bff"/><circle cx="39" cy="14" r="4" fill="#ff6ca5"/></svg>
@@ -67,50 +80,24 @@
                         <AwAUI.UI.Button @key="channel.Id" class="channel @(_channel.Value == channel.Id ? "selected" : "")" @onclick="() => Select(channel.Id)">
                             <div class="channel-inner">
                                 <div class="channel-tile @ChannelTone(channel.Id)"><text class="channel-glyph">#</text></div>
-                                <text class="channel-name">@channel.Name</text>
+                                <div class="stack channel-copy">
+                                    <div class="channel-top"><text class="channel-name">@channel.Name</text><text class="channel-time">@ChannelTime(channel.Id)</text></div>
+                                    <text class="channel-preview">@ChannelPreview(channel.Id)</text>
+                                </div>
                                 @if (Unread(channel.Id) > 0) { <div class="unread"><text class="unread-number">@Unread(channel.Id)</text></div> }
                             </div>
                         </AwAUI.UI.Button>
                     }
                     <div class="sidebar-fill"></div>
-                    @if (_avatarOpen.Value)
-                    {
-                        <div class="avatar-editor">
-                            <div class="ae-head"><text class="ae-title">编辑头像</text><text class="caps">PROFILE</text></div>
-                            <div class="ae-preview">
-                                <div class="avatar avatar-ring @Tone(_avatarToneDraft.Value) @(_avatarDraft.Value.Length > 0 ? "avatar-emoji" : "avatar-letter")"><text class="avatar-glyph">@(_avatarDraft.Value.Length > 0 ? _avatarDraft.Value : Initial(_me.Value?.Name ?? "访客"))</text></div>
-                                <div class="stack ae-preview-copy"><text class="ae-name">@(_me.Value?.Name ?? "本机访客")</text><text class="small">@(_avatarDraft.Value.Length > 0 ? "表情头像" : "首字头像")</text></div>
-                            </div>
-                            <div class="ae-grid">
-                                @foreach (var emoji in AvatarChoices)
-                                {
-                                    <AwAUI.UI.Button @key="emoji" class="ae-option @(_avatarDraft.Value == emoji ? "ae-on" : "")" @onclick="() => PickAvatar(emoji)" title="选择表情头像"><text class="ae-emoji">@emoji</text></AwAUI.UI.Button>
-                                }
-                            </div>
-                            <div class="ae-tones">
-                                @foreach (var tone in new[] { 0, 1, 2, 3, 4 })
-                                {
-                                    <AwAUI.UI.Button @key="tone" class="tone-swatch sw-@tone @(_avatarToneDraft.Value == tone ? "sw-on" : "")" @onclick="() => PickTone(tone)" title="选择底色"></AwAUI.UI.Button>
-                                }
-                            </div>
-                            <div class="ae-actions">
-                                <AwAUI.UI.Button id="avatar-save" class="primary ae-save" @onclick="ApplyAvatar">保存头像</AwAUI.UI.Button>
-                                <AwAUI.UI.Button id="avatar-cancel" class="outline ae-cancel" @onclick="ToggleAvatar">取消</AwAUI.UI.Button>
-                            </div>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="local-card">
-                            <div class="local-card-top"><div class="shield-dot"></div><text class="local-title">Local by design</text></div>
-                            <text class="small local-copy">消息只在本次会话里，关掉房间就清空。</text>
-                        </div>
-                    }
+                    <div class="local-card">
+                        <div class="local-card-top"><div class="shield-dot"></div><text class="local-title">Local by design</text></div>
+                        <text class="small local-copy">消息只在本次会话里，关掉房间就清空。</text>
+                    </div>
                     <div class="side-user">
                         <AwAUI.UI.Button id="avatar-button" class="avatar-btn" @onclick="ToggleAvatar" title="编辑头像">
                             <div class="avatar avatar-ring @Tone(MyTone) @(MyAvatar.Length > 0 ? "avatar-emoji" : "avatar-letter")"><text class="avatar-glyph">@(MyAvatar.Length > 0 ? MyAvatar : Initial(_me.Value?.Name ?? "访客"))</text></div>
                         </AwAUI.UI.Button>
-                        <div class="stack user-copy"><text class="member-name">@(_me.Value?.Name ?? "本机访客")</text><text class="small user-role">@IdentityLabel · 点头像编辑</text></div>
+                        <div class="stack user-copy"><text class="member-name">@(_me.Value?.Name ?? "本机访客")</text><text class="small user-role">@IdentityLabel</text></div>
                         <div class="user-dot @(_mode.Value != 0 && _healthy.Value ? "online" : "")"></div>
                     </div>
                 </div>
@@ -197,6 +184,7 @@
                 else
                 {
                     <div class="chat-head">
+                        <AwAUI.UI.Button id="chat-back" class="chat-back mobile-only" @onclick="MobileList" title="返回消息列表"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></AwAUI.UI.Button>
                         <div class="chat-tile @ChannelTone(CurrentChannel.Id)"><text class="chat-hash">#</text></div>
                         <div class="stack head-copy"><text class="chat-title">@CurrentChannel.Name</text><text class="small">@CurrentChannel.Note</text></div>
                         <div class="chat-head-fill"></div>
@@ -316,9 +304,10 @@
             </div>
 
             <div class="panel right">
+                <AwAUI.UI.Button id="right-close" class="right-close compact-only" @onclick="CloseRight" title="收起面板"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></AwAUI.UI.Button>
                 @if (_mode.Value == 0)
                 {
-                    <div class="right-head"><text class="caps">SESSION / 速览</text><text class="right-title">房间里有什么？</text></div>
+                    <div class="right-head room-head"><AwAUI.UI.Button id="panel-back-entry" class="mobile-back mobile-only" @onclick="MobileChat" title="返回聊天"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></AwAUI.UI.Button><div class="stack"><text class="caps">SESSION / 速览</text><text class="right-title">房间里有什么？</text></div></div>
                     <div class="promo-card">
                         <div class="promo-top"><text class="promo-cap">PRIVATE BY DEFAULT</text><div class="promo-spark"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3z"/></svg></div></div>
                         <text class="promo-title">只邀请，</text>
@@ -336,6 +325,7 @@
                 else
                 {
                     <div class="right-head room-head">
+                        <AwAUI.UI.Button id="panel-back" class="mobile-back mobile-only" @onclick="MobileChat" title="返回聊天"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></AwAUI.UI.Button>
                         <div class="stack"><text class="caps">ROOM PANEL</text><text class="right-title">@RightTabTitle</text></div>
                         <div class="member-count"><text class="member-count-text">@OnlineCount</text></div>
                     </div>
@@ -494,9 +484,95 @@
                     <div class="local-note"><div class="local-line"></div><text class="caps">SESSION ONLY</text><text class="small local-copy">消息与文件仅保存在房主内存中，关闭房间后清空。</text></div>
                 }
             </div>
+
+            <div class="mobile-me">
+                <div class="me-head">
+                    <text class="me-title">我的</text>
+                    <div class="live @(_mode.Value != 0 && _healthy.Value ? "live-on" : "")"><div class="lamp"></div><text class="live-text">@ConnectionLabel</text></div>
+                </div>
+                <div class="me-scroll">
+                    <div class="me-profile">
+                        <AwAUI.UI.Button id="me-avatar" class="avatar-btn" @onclick="ToggleAvatar" title="编辑头像">
+                            <div class="avatar avatar-xl @Tone(MyTone) @(MyAvatar.Length > 0 ? "avatar-emoji" : "avatar-letter")"><text class="avatar-glyph">@(MyAvatar.Length > 0 ? MyAvatar : Initial(_me.Value?.Name ?? "访客"))</text></div>
+                        </AwAUI.UI.Button>
+                        <div class="stack me-copy"><text class="me-name">@(_me.Value?.Name ?? "本机访客")</text><text class="small">@IdentityLabel</text></div>
+                        <AwAUI.UI.Button id="me-edit" class="outline me-edit" @onclick="ToggleAvatar">编辑头像</AwAUI.UI.Button>
+                    </div>
+                    <div class="me-card">
+                        <div class="me-card-top"><text class="caps">ROOM CODE</text><text class="small">@(LayoutLabel)模式</text></div>
+                        <text class="me-code">@(_demo.Value ? "FIELD01" : (_invite.Value?.Code ?? "尚未加入房间"))</text>
+                        <text class="small me-hint">@InviteHint</text>
+                        @if (_invite.Value is not null && !_demo.Value)
+                        {
+                            <AwAUI.UI.Button id="me-copy" class="copy copy-main me-copy-btn @(_copied.Value ? "copied" : "")" @onclick="Copy">@(_copied.Value ? "已复制 ✓" : "复制邀请")</AwAUI.UI.Button>
+                        }
+                    </div>
+                    <div class="me-card">
+                        <div class="me-row"><text class="me-row-label">窗口模式</text><text class="small">手机 · 单栏 + 底部标签</text></div>
+                        <div class="me-row"><text class="me-row-label">消息与文件</text><text class="small">仅保存在房主内存，关房即清</text></div>
+                        <div class="me-row"><text class="me-row-label">缩放</text><text class="small">手机模式固定 100%</text></div>
+                    </div>
+                    @if (_mode.Value != 0)
+                    {
+                        <AwAUI.UI.Button id="me-leave" class="outline me-leave" @onclick="Exit">@(_mode.Value == 1 ? "关闭房间" : "离开房间")</AwAUI.UI.Button>
+                    }
+                    else
+                    {
+                        <AwAUI.UI.Button id="me-enter" class="primary me-leave" @onclick="MobileChat">去创建或加入房间</AwAUI.UI.Button>
+                    }
+                    <text class="me-foot">SIGNAL ROOM / 近场 · AWAUI NATIVE</text>
+                </div>
+            </div>
         </div>
 
-        <div class="statusbar"><text class="status-text">SIGNAL ROOM / 近场</text><text class="status-text">@(_demo.Value ? "演示数据 · 不连接网络" : "同网通信 · 不经过云端")</text><text class="status-text">CTRL + 滚轮缩放 · @(_zoom.Value)% · AWAUI NATIVE</text></div>
+        @if (_avatarOpen.Value)
+        {
+            <div class="avatar-editor">
+                                    <div class="ae-head"><text class="ae-title">编辑头像</text><text class="caps">PROFILE</text></div>
+                                    <div class="ae-preview">
+                                        <div class="avatar avatar-ring @Tone(_avatarToneDraft.Value) @(_avatarDraft.Value.Length > 0 ? "avatar-emoji" : "avatar-letter")"><text class="avatar-glyph">@(_avatarDraft.Value.Length > 0 ? _avatarDraft.Value : Initial(_me.Value?.Name ?? "访客"))</text></div>
+                                        <div class="stack ae-preview-copy"><text class="ae-name">@(_me.Value?.Name ?? "本机访客")</text><text class="small">@(_avatarDraft.Value.Length > 0 ? "表情头像" : "首字头像")</text></div>
+                                    </div>
+                                    <div class="ae-grid">
+                                        @foreach (var emoji in AvatarChoices)
+                                        {
+                                            <AwAUI.UI.Button @key="emoji" class="ae-option @(_avatarDraft.Value == emoji ? "ae-on" : "")" @onclick="() => PickAvatar(emoji)" title="选择表情头像"><text class="ae-emoji">@emoji</text></AwAUI.UI.Button>
+                                        }
+                                    </div>
+                                    <div class="ae-tones">
+                                        @foreach (var tone in new[] { 0, 1, 2, 3, 4 })
+                                        {
+                                            <AwAUI.UI.Button @key="tone" class="tone-swatch sw-@tone @(_avatarToneDraft.Value == tone ? "sw-on" : "")" @onclick="() => PickTone(tone)" title="选择底色"></AwAUI.UI.Button>
+                                        }
+                                    </div>
+                                    <div class="ae-actions">
+                                        <AwAUI.UI.Button id="avatar-save" class="primary ae-save" @onclick="ApplyAvatar">保存头像</AwAUI.UI.Button>
+                                        <AwAUI.UI.Button id="avatar-cancel" class="outline ae-cancel" @onclick="ToggleAvatar">取消</AwAUI.UI.Button>
+                                    </div>
+            </div>
+        }
+
+        <div class="mobile-tabs">
+            <AwAUI.UI.Button id="mtab-list" class="mtab @(_mobilePage.Value == "list" ? "mtab-on" : "")" @onclick="MobileList" title="消息列表">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-6l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>
+                <text class="mtab-label">消息</text>
+                @if (TotalUnread > 0) { <div class="mtab-badge"><text class="mtab-badge-text">@TotalUnread</text></div> }
+            </AwAUI.UI.Button>
+            <AwAUI.UI.Button id="mtab-chat" class="mtab @(_mobilePage.Value == "chat" ? "mtab-on" : "")" @onclick="MobileChat" title="当前聊天">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6.5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3.2V16.5H6a2 2 0 0 1-2-2V6.5z"/><path d="M8.5 9.5h7M8.5 12.5h4.5"/></svg>
+                <text class="mtab-label">聊天</text>
+            </AwAUI.UI.Button>
+            <AwAUI.UI.Button id="mtab-panel" class="mtab @(_mobilePage.Value == "panel" ? "mtab-on" : "")" @onclick="MobilePanel" title="公告与文件">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.2"/><path d="M4 9.5h16M9.5 9.5V20"/></svg>
+                <text class="mtab-label">面板</text>
+            </AwAUI.UI.Button>
+            <AwAUI.UI.Button id="mtab-me" class="mtab @(_mobilePage.Value == "me" ? "mtab-on" : "")" @onclick="MobileMe" title="我的">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.5 3.7-5 7-5s6 1.5 7 5"/></svg>
+                <text class="mtab-label">我的</text>
+            </AwAUI.UI.Button>
+        </div>
+
+        <div class="statusbar"><text class="status-text">SIGNAL ROOM / 近场</text><text class="status-text">@(_demo.Value ? "演示数据 · 不连接网络" : "同网通信 · 不经过云端")</text><text class="status-text">@(LayoutLabel)模式 · @(_layout.Value == "mobile" ? "固定 100%" : $"CTRL + 滚轮缩放 · {_zoom.Value}%") · AWAUI NATIVE</text></div>
     </div>
 </div>
 
@@ -523,20 +599,16 @@
 @keyframes copy-pop { 0% { transform: scale(0.94); } 55% { transform: scale(1.03); } 100% { transform: scale(1); } }
 @keyframes bar-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-.frame { position: relative; z-index: 2; flex: 1; min-height: 0; margin: 10px; border-radius: 30px; border: 1.5px solid rgba(255,255,255,0.92); background-color: rgba(255,255,255,0.16); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), inset 1px 0 0 rgba(255,255,255,0.5), inset 0 -1px 0 rgba(255,255,255,0.45), 0 0 0 1px rgba(55,75,140,0.10), 0 28px 64px rgba(40,62,135,0.18); display: flex; flex-direction: column; overflow: hidden; }
-.device-bar { height: 44px; flex-shrink: 0; padding: 0 14px; display: flex; flex-direction: row; align-items: center; justify-content: space-between; background-color: rgba(255,255,255,0.24); backdrop-filter: blur(18px) saturate(1.5); border-bottom: 1px solid rgba(255,255,255,0.45); }
-.bar-left, .bar-right, .bar-pills, .zoom-group, .device-pill, .speaker, .pill-dots, .brand, .brandtext, .live, .side-user, .local-card-top, .channel-inner, .chat-head, .dayline, .message-meta, .send-inner, .composer-foot, .composer-row, .composer-tools, .members-head, .member-row, .statusbar, .entry-actions, .form-top, .promo-top, .promo-chips, .invite-top, .invite-mini, .feature-card, .head-actions, .rtabs, .notice-card-top, .notice-actions, .editor-head, .panel-summary, .file-card, .file-row, .timeline-date, .timeline-top, .timeline-item, .stat-line, .stats-hero-top, .stats-nums, .ae-head, .ae-preview, .ae-tones, .ae-actions, .avatar-btn { display: flex; flex-direction: row; align-items: center; }
+.window { position: relative; z-index: 2; flex: 1; min-height: 0; margin: 8px; border-radius: 26px; border: 1px solid rgba(255,255,255,0.92); background-color: rgba(255,255,255,0.32); backdrop-filter: blur(22px) saturate(1.45); box-shadow: inset 0 1px 0 rgba(255,255,255,0.96), 0 16px 44px rgba(40,62,135,0.16); display: flex; flex-direction: column; overflow: hidden; }
+.titlebar { height: 46px; flex-shrink: 0; padding: 0 12px; display: flex; flex-direction: row; align-items: center; gap: 8px; background-color: rgba(255,255,255,0.22); border-bottom: 1px solid rgba(255,255,255,0.6); }
+.bar-left, .bar-right, .bar-center, .layout-switch, .zoom-group, .brand, .mobile-list-head, .me-head, .me-card-top, .me-row, .mtab, .channel-top, .brandtext, .live, .side-user, .local-card-top, .channel-inner, .chat-head, .dayline, .message-meta, .send-inner, .composer-foot, .composer-row, .composer-tools, .members-head, .member-row, .statusbar, .entry-actions, .form-top, .promo-top, .promo-chips, .invite-top, .invite-mini, .feature-card, .head-actions, .rtabs, .notice-card-top, .notice-actions, .editor-head, .panel-summary, .file-card, .file-row, .timeline-date, .timeline-top, .timeline-item, .stat-line, .stats-hero-top, .stats-nums, .ae-head, .ae-preview, .ae-tones, .ae-actions, .avatar-btn { display: flex; flex-direction: row; align-items: center; }
 .stack { display: flex; flex-direction: column; min-width: 0; }
-.bar-left { gap: 10px; } .bar-right { gap: 7px; }
+.bar-left { flex: 1; min-width: 0; gap: 10px; } .bar-center { flex-shrink: 0; } .bar-right { flex: 1; justify-content: flex-end; gap: 7px; }
 .brand { gap: 8px; } .brandtext { gap: 7px; }
 .brandmark { width: 30px; height: 30px; flex-shrink: 0; border-radius: 11px; background-image: linear-gradient(150deg,#2c2c34,#121215); display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), inset 0 -2px 4px rgba(0,0,0,0.35), 0 5px 12px rgba(15,15,22,0.2); transition: transform 420ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 300ms ease; }
 .brand:hover .brandmark { transform: rotate(-7deg) scale(1.06); box-shadow: inset 0 1px 0 rgba(255,255,255,0.26), inset 0 -2px 4px rgba(0,0,0,0.35), 0 8px 16px rgba(15,15,22,0.24); }
 .brandglyph { color: #ffffff; } .name { font-size: 17px; font-weight: 700; letter-spacing: 0.5px; } .brand-sub { font-size: 8px; letter-spacing: 1.5px; color: #8f9099; font-weight: 600; margin-top: 2px; }
 .icon-chip { width: 26px; height: 26px; border-radius: 9px; background-color: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.82); box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 2px 5px rgba(40,55,110,0.06); display: flex; align-items: center; justify-content: center; color: #5b5f70; }
-.device-pill { height: 22px; padding: 0 10px; gap: 8px; border-radius: 11px; background-color: rgba(255,255,255,0.6); border: 1px solid rgba(255,255,255,0.92); box-shadow: inset 0 1px 0 rgba(255,255,255,0.98), 0 3px 9px rgba(40,55,110,0.12); }
-.cam-dot { width: 7px; height: 7px; border-radius: 4px; background-image: linear-gradient(145deg,#4a4e66,#15161f); box-shadow: inset 0 1px 1px rgba(140,170,255,0.5); }
-.speaker { gap: 2px; } .spk { width: 2px; height: 8px; border-radius: 1px; background-color: #757987; }
-.pill-dots { gap: 3px; } .pd { width: 6px; height: 6px; border-radius: 3px; } .pd-pink { background-color: #ff5d9e; } .pd-green { background-color: #2fc784; } .pd-gray { background-color: #b9bcc9; }
 .icon-btn { width: 30px; height: 30px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.82); background-color: rgba(255,255,255,0.52); color: #4e5262; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 2px 6px rgba(40,55,110,0.07); transition: background-color 200ms ease, transform 260ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 260ms ease, color 200ms ease; padding: 0; }
 .icon-btn:hover { background-color: rgba(255,255,255,0.92); color: #244bff; transform: translateY(-1.5px); box-shadow: inset 0 1px 0 #ffffff, 0 7px 14px rgba(40,55,110,0.12); }
 .icon-btn:active { transform: scale(0.92); transition-duration: 90ms; }
@@ -550,10 +622,10 @@
 .lamp { width: 6px; height: 6px; flex-shrink: 0; border-radius: 4px; background-color: #b8b8b8; transition: background-color 320ms ease; } .live-on .lamp { background-color: #20b26b; animation: halo 2.2s ease-out infinite; }
 .top-action { height: 30px; padding: 0 11px; }
 
-.workbench { flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 10px; padding: 10px 12px 8px; }
-.panel { border-radius: 24px; border: 1px solid rgba(255,255,255,0.84); background-color: rgba(255,255,255,0.36); background-image: linear-gradient(128deg, rgba(255,255,255,0.5), rgba(255,255,255,0.1) 32%, rgba(255,255,255,0.26) 64%, rgba(255,255,255,0.06)); backdrop-filter: blur(30px) saturate(1.8) brightness(1.04); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), inset 1px 0 0 rgba(255,255,255,0.5), inset 0 -1px 0 rgba(255,255,255,0.38), 0 0 0 1px rgba(50,70,130,0.08), 0 20px 46px rgba(40,62,135,0.14); overflow: hidden; }
+.workbench { flex: 1; min-height: 0; display: flex; flex-direction: row; padding: 0; gap: 0; position: relative; }
+.panel { background-color: transparent; overflow: hidden; }
 
-.sidebar { width: 244px; flex-shrink: 0; display: flex; flex-direction: row; }
+.sidebar { width: 244px; flex-shrink: 0; display: flex; flex-direction: row; border-right: 1px solid rgba(70,90,150,0.10); background-color: rgba(248,250,255,0.24); }
 .rail { width: 42px; flex-shrink: 0; padding: 12px 0 10px; border-right: 1px solid rgba(255,255,255,0.55); background-color: rgba(246,249,255,0.26); display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .rail-fill { flex: 1; min-height: 6px; }
 .rail-btn { width: 32px; height: 32px; flex-shrink: 0; border-radius: 11px; border: 1px solid transparent; background-color: transparent; color: #6d7080; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; transition: background-color 220ms ease, color 200ms ease, transform 260ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 260ms ease; }
@@ -574,7 +646,7 @@
 .channel.selected:hover { background-image: linear-gradient(150deg,#31313a,#17171c 58%,#1f1f26); transform: translateX(1px); }
 .channel.selected:active { transform: translateX(1px) scale(0.97); }
 .channel:focus-visible, .primary:focus-visible, .dark:focus-visible, .outline:focus-visible { border: 1px solid #244bff; box-shadow: 0 0 0 3px rgba(36,75,255,0.22); }
-.channel-inner { width: 100%; gap: 8px; }
+.channel-inner { width: 100%; gap: 8px; } .channel-copy { flex: 1; gap: 1px; min-width: 0; } .channel-top { width: 100%; justify-content: space-between; gap: 6px; } .channel-time { display: none; font-size: 9px; color: #a0a2ae; flex-shrink: 0; } .channel-preview { display: none; }
 .channel-tile { width: 27px; height: 27px; border-radius: 9px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.7), 0 2px 5px rgba(40,50,90,0.08); transition: transform 340ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 300ms ease; }
 .tile-mint { background-image: linear-gradient(145deg,#e2fbee,#c2efd7); } .tile-lilac { background-image: linear-gradient(145deg,#eeecff,#d4d0ff); } .tile-butter { background-image: linear-gradient(145deg,#fff7d6,#ffe7a0); }
 .channel.selected .channel-tile { transform: scale(1.08) rotate(-4deg); box-shadow: inset 0 1px 0 rgba(255,255,255,0.75), 0 4px 10px rgba(0,0,0,0.28); }
@@ -585,7 +657,7 @@
 .local-card { padding: 9px 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.85); background-color: rgba(255,255,255,0.58); box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 4px 12px rgba(40,55,110,0.06); display: flex; flex-direction: column; gap: 4px; margin-bottom: 9px; transition: transform 320ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 300ms ease; }
 .local-card:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 22px rgba(40,55,110,0.1); }
 .local-card-top { gap: 6px; } .shield-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #244bff; box-shadow: 0 0 0 3px rgba(36,75,255,0.14); } .local-title { font-size: 11px; font-weight: 700; color: #2d2d35; } .local-copy { line-height: 1.5; }
-.side-user { border-top: 1px solid rgba(255,255,255,0.75); padding: 9px 2px 0; gap: 7px; } .user-copy { flex: 1; gap: 2px; min-width: 0; } .user-role { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .user-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #c7c7cb; flex-shrink: 0; } .user-dot.online { background-color: #22b573; animation: halo 2.4s ease-out infinite; }
+.side-user { border-top: 1px solid rgba(255,255,255,0.75); padding: 9px 2px 0; gap: 7px; } .user-copy { flex: 1; gap: 1px; min-width: 0; } .user-role { font-size: 9px; color: #8a8c99; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .user-dot { width: 7px; height: 7px; border-radius: 4px; background-color: #c7c7cb; flex-shrink: 0; } .user-dot.online { background-color: #22b573; animation: halo 2.4s ease-out infinite; }
 .avatar-btn { padding: 0; border: none; border-radius: 13px; background-color: transparent; cursor: pointer; flex-shrink: 0; }
 .avatar-btn:hover .avatar { transform: scale(1.08) rotate(-5deg); box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 0 0 2px rgba(36,75,255,0.22), 0 6px 14px rgba(36,75,255,0.2); }
 .avatar-btn:active .avatar { transform: scale(0.94); transition-duration: 90ms; }
@@ -595,7 +667,7 @@
 .avatar-sm { width: 27px; height: 27px; border-radius: 9px; } .avatar-sm .avatar-glyph { font-size: 10px; } .avatar-sm.avatar-emoji .avatar-glyph { font-size: 14px; }
 .tone-0 { background-image: linear-gradient(145deg,#e4faee,#c6efd8); color: #176040; } .tone-1 { background-image: linear-gradient(145deg,#efedff,#d4d0ff); color: #39348f; } .tone-2 { background-image: linear-gradient(145deg,#ffe9db,#ffd0b4); color: #914722; } .tone-3 { background-image: linear-gradient(145deg,#ffeaf3,#ffc9de); color: #90285a; } .tone-4 { background-image: linear-gradient(145deg,#fff7d9,#ffe9a8); color: #77590e; }
 
-.avatar-editor { padding: 10px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.92); background-color: rgba(255,255,255,0.68); box-shadow: inset 0 1px 0 rgba(255,255,255,0.98), 0 12px 26px rgba(45,65,130,0.12); display: flex; flex-direction: column; gap: 7px; margin-bottom: 9px; animation: pop-in 360ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.avatar-editor { position: absolute; left: 12px; bottom: 34px; width: 204px; z-index: 60; padding: 11px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.95); background-color: rgba(255,255,255,0.92); backdrop-filter: blur(22px) saturate(1.5); box-shadow: inset 0 1px 0 rgba(255,255,255,0.98), 0 18px 42px rgba(30,45,100,0.22); display: flex; flex-direction: column; gap: 7px; animation: pop-in 300ms cubic-bezier(0.32,0.72,0,1) backwards; }
 .ae-head { justify-content: space-between; } .ae-title { font-size: 12px; font-weight: 700; color: #1e1f27; }
 .ae-preview { gap: 8px; } .ae-preview .avatar { width: 38px; height: 38px; border-radius: 12px; } .ae-preview .avatar-glyph { font-size: 14px; } .ae-preview .avatar-emoji .avatar-glyph { font-size: 20px; }
 .ae-preview-copy { flex: 1; gap: 1px; } .ae-name { font-size: 11px; font-weight: 700; color: #262832; }
@@ -610,7 +682,7 @@
 .tone-swatch:hover { transform: translateY(-2px) scale(1.08); } .tone-swatch:active { transform: scale(0.9); } .tone-swatch.sw-on { transform: scale(1.14); box-shadow: 0 0 0 2px #244bff, 0 4px 8px rgba(36,75,255,0.2); }
 .ae-actions { gap: 6px; } .ae-save { flex: 1; height: 30px; border-radius: 10px; font-size: 11px; font-weight: 700; cursor: pointer; } .ae-cancel { height: 30px; padding: 0 10px; font-size: 10px; }
 
-.center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.center { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background-color: rgba(255,255,255,0.16); }
 .entry-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .entry { padding: 20px 24px 18px; display: flex; flex-direction: column; }
 .hero-row { display: flex; flex-direction: row; align-items: center; gap: 8px; }
@@ -717,7 +789,7 @@
 .emoji-btn:hover { background-color: rgba(36,75,255,0.09); transform: translateY(-2px) scale(1.14); } .emoji-btn:active { transform: scale(0.9); transition-duration: 90ms; }
 .emoji-glyph { font-size: 17px; }
 
-.right { width: 272px; flex-shrink: 0; padding: 13px 11px 9px; display: flex; flex-direction: column; min-height: 0; }
+.right { width: 272px; flex-shrink: 0; padding: 13px 11px 9px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid rgba(70,90,150,0.10); background-color: rgba(248,250,255,0.24); }
 .right-head { display: flex; flex-direction: column; gap: 3px; margin: 0 2px 10px; } .right-title { font-size: 16px; font-weight: 700; color: #17171b; letter-spacing: 0.1px; }
 .room-head { flex-direction: row; align-items: center; justify-content: space-between; margin: 0 2px 8px; }
 .member-count { min-width: 22px; height: 20px; padding: 0 6px; border: 1px solid rgba(255,255,255,0.25); border-radius: 7px; background-color: #244bff; box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), 0 3px 8px rgba(36,75,255,0.28); flex-shrink: 0; display: flex; align-items: center; justify-content: center; } .member-count-text { font-size: 9px; font-weight: 700; color: #ffffff; }
@@ -798,9 +870,118 @@
 .member-row { gap: 8px; padding: 7px 5px; border-bottom: 1px solid rgba(120,130,165,0.14); border-radius: 10px; transition: background-color 220ms ease, transform 280ms cubic-bezier(0.34,1.56,0.64,1); animation: rise-in 420ms cubic-bezier(0.32,0.72,0,1) backwards; } .member-row:hover { background-color: rgba(255,255,255,0.62); transform: translateX(2px); }
 .member-copy { flex: 1; gap: 2px; min-width: 0; } .member-name { color: #2a2a31; font-size: 11px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .local-note { display: flex; flex-direction: column; gap: 4px; padding-bottom: 1px; margin-top: 4px; } .local-line { height: 1px; background-color: rgba(120,130,165,0.2); margin-bottom: 3px; }
-.statusbar { height: 24px; flex-shrink: 0; margin: 0 16px; justify-content: space-between; gap: 8px; } .status-text { color: #8a8d9a; font-size: 8px; letter-spacing: 0.7px; font-weight: 600; }
+.statusbar { height: 24px; flex-shrink: 0; margin: 0; padding: 0 14px; justify-content: space-between; gap: 8px; border-top: 1px solid rgba(70,90,150,0.10); background-color: rgba(255,255,255,0.2); } .status-text { color: #8a8d9a; font-size: 8px; letter-spacing: 0.7px; font-weight: 600; }
 
-@media (max-width: 1120px) { .sidebar { width: 212px; } .rail { width: 38px; } .right { width: 236px; } .hero-title { font-size: 30px; } .hero-art { width: 236px; } .ribbon-art { width: 232px; height: 163px; } .entry { padding-left: 18px; padding-right: 18px; } .bar-pills { display: none; } .feature-copy .small { display: none; } .form-grid { flex-direction: column; } .device-pill { display: none; } .tool-label { display: none; } }
+@media (max-width: 1120px) { .sidebar { width: 212px; } .rail { width: 38px; } .right { width: 236px; } .hero-title { font-size: 30px; } .hero-art { width: 236px; } .ribbon-art { width: 232px; height: 163px; } .entry { padding-left: 18px; padding-right: 18px; } .feature-copy .small { display: none; } .form-grid { flex-direction: column; } .tool-label { display: none; } }
 @media (max-width: 900px) { .sidebar { width: 182px; } .right { width: 196px; } .hero-art { display: none; } .brand-sub { display: none; } .chat-head, .composer-area, .transcript-body { padding-left: 12px; padding-right: 12px; } .statusbar { margin-left: 10px; margin-right: 10px; } .feature-card { padding-left: 6px; padding-right: 6px; } .promo-title { font-size: 19px; } .live { display: none; } }
+.mobile-only, .compact-only, .mobile-me, .mobile-tabs { display: none; }
+.layout-switch { gap: 2px; padding: 2px; border-radius: 12px; background-color: rgba(255,255,255,0.52); border: 1px solid rgba(255,255,255,0.88); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 2px 7px rgba(40,55,110,0.07); }
+.ls-btn { height: 26px; padding: 0 9px; gap: 4px; border-radius: 9px; border: 1px solid transparent; background-color: transparent; color: #666a7a; font-size: 10px; font-weight: 600; cursor: pointer; display: flex; flex-direction: row; align-items: center; justify-content: center; transition: background-color 220ms ease, color 200ms ease, transform 240ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 240ms ease; }
+.ls-btn:hover { background-color: rgba(255,255,255,0.85); color: #244bff; transform: translateY(-1px); }
+.ls-btn:active { transform: scale(0.94); transition-duration: 90ms; }
+.ls-btn.ls-on { background-image: linear-gradient(150deg,#2c2c34,#131317); color: #ffffff; border-color: rgba(255,255,255,0.14); box-shadow: inset 0 1px 0 rgba(255,255,255,0.24), inset 0 -2px 4px rgba(0,0,0,0.4), 0 5px 12px rgba(15,15,30,0.22); }
+.ls-label { font-size: 10px; font-weight: 600; }
+.right-close { position: absolute; top: 12px; right: 10px; width: 26px; height: 26px; border-radius: 9px; border: 1px solid rgba(255,255,255,0.85); background-color: rgba(255,255,255,0.62); color: #5b5f70; cursor: pointer; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 3px 8px rgba(40,55,110,0.1); z-index: 4; }
+.right-close:hover { background-color: #ffffff; color: #244bff; }
+.mobile-back, .chat-back { width: 30px; height: 30px; flex-shrink: 0; border-radius: 10px; border: 1px solid rgba(255,255,255,0.85); background-color: rgba(255,255,255,0.58); color: #2c2e3a; cursor: pointer; align-items: center; justify-content: center; padding: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 2px 6px rgba(40,55,110,0.08); transition: background-color 200ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
+.mobile-back:hover, .chat-back:hover { background-color: #ffffff; transform: translateY(-1px); }
+.mobile-back:active, .chat-back:active { transform: scale(0.92); transition-duration: 90ms; }
+
+.layout-compact .sidebar { width: 206px; }
+.layout-compact .side-hero { display: none; }
+.layout-compact .side-label { margin-top: 4px; }
+.layout-compact .right { position: absolute; top: 0; right: 0; bottom: 0; width: 282px; z-index: 20; border-left: 1px solid rgba(255,255,255,0.85); background-color: rgba(250,251,255,0.92); backdrop-filter: blur(26px) saturate(1.6); box-shadow: -16px 0 40px rgba(30,45,100,0.16); transform: translateX(104%); opacity: 0; transition: transform 340ms cubic-bezier(0.32,0.72,0,1), opacity 240ms ease; }
+.layout-compact.r-open .right { transform: translateX(0); opacity: 1; }
+.layout-compact .right-head { padding-right: 32px; }
+.layout-compact .compact-only { display: flex; }
+
+.layout-mobile .window { margin: 8px; border-radius: 28px; }
+.layout-mobile .titlebar { height: 42px; padding: 0 10px; gap: 6px; }
+.layout-mobile .brandmark { width: 26px; height: 26px; border-radius: 9px; }
+.layout-mobile .name { font-size: 15px; }
+.layout-mobile .brand-sub { display: none; }
+.layout-mobile .bar-left, .layout-mobile .bar-right { flex: 0 0 auto; }
+.layout-mobile .zoom-group, .layout-mobile .top-action, .layout-mobile .live-text { display: none; }
+.layout-mobile .live { width: 26px; height: 26px; padding: 0; justify-content: center; border-radius: 9px; }
+.layout-mobile .ls-btn { width: 30px; height: 26px; padding: 0; }
+.layout-mobile .ls-label { display: none; }
+.layout-mobile .workbench { display: block; }
+.layout-mobile .sidebar, .layout-mobile .center, .layout-mobile .right, .layout-mobile .mobile-me { position: absolute; left: 0; top: 0; right: 0; bottom: 0; width: auto; display: none; border: none; background-color: transparent; }
+.m-list .sidebar { display: flex; }
+.m-chat .center { display: flex; }
+.m-panel .right { display: flex; }
+.m-me .mobile-me { display: flex; }
+.m-list .sidebar, .m-chat .center, .m-panel .right, .m-me .mobile-me { position: absolute; left: 0; top: 0; right: 0; bottom: 0; width: auto; display: flex; border: none; background-color: transparent; }
+.layout-mobile .statusbar { display: none; }
+.layout-mobile .mobile-only { display: flex; }
+.layout-mobile .mobile-tabs { display: flex; }
+.layout-mobile .rail, .layout-mobile .side-hero, .layout-mobile .local-card, .layout-mobile .side-user, .layout-mobile .sidebar-fill { display: none; }
+.layout-mobile .side-main { padding: 0 12px 8px; }
+.layout-mobile .mobile-list-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 4px 10px; }
+.mlh-copy { gap: 1px; } .mlh-title { font-size: 24px; font-weight: 700; color: #161619; letter-spacing: 0.2px; }
+.layout-mobile .side-label { margin-top: 2px; margin-bottom: 7px; }
+.layout-mobile .channel { height: 62px; padding: 0 10px; margin-bottom: 7px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.85); background-color: rgba(255,255,255,0.56); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 5px 14px rgba(40,55,110,0.07); animation: none; }
+.layout-mobile .channel:hover { transform: translateY(-1px); }
+.layout-mobile .channel.selected { background-color: #17171b; background-image: linear-gradient(150deg,#2a2a32,#131317 58%,#1b1b21); border-color: rgba(255,255,255,0.14); box-shadow: inset 0 1px 0 rgba(255,255,255,0.24), inset 0 -2px 5px rgba(0,0,0,0.42), 0 10px 22px rgba(15,15,30,0.24); transform: none; }
+.layout-mobile .channel-inner { gap: 10px; }
+.layout-mobile .channel-tile { width: 40px; height: 40px; border-radius: 13px; }
+.layout-mobile .channel-glyph { font-size: 17px; }
+.layout-mobile .channel-copy { gap: 2px; }
+.layout-mobile .channel-name { font-size: 14px; }
+.layout-mobile .channel-preview { display: block; font-size: 11px; color: #8a8c99; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.layout-mobile .channel-time { display: block; }
+.layout-mobile .channel.selected .channel-preview, .layout-mobile .channel.selected .channel-time { color: rgba(255,255,255,0.72); }
+.layout-mobile .chat-head { height: 56px; padding: 0 10px; gap: 7px; }
+.layout-mobile .chat-tile { width: 32px; height: 32px; border-radius: 11px; }
+.layout-mobile .chat-title { font-size: 16px; }
+.layout-mobile .tag { display: none; }
+.layout-mobile .head-actions { gap: 2px; }
+.layout-mobile .transcript-body { padding: 10px 12px 8px; }
+.layout-mobile .message-body { max-width: 82%; }
+.layout-mobile .composer-area { padding: 8px 10px 10px; }
+.layout-mobile .composer-foot { display: none; }
+.layout-mobile .emoji-tray { padding: 7px 8px; }
+.layout-mobile .emoji-btn { width: 27px; height: 27px; }
+.layout-mobile .emoji-glyph { font-size: 16px; }
+.layout-mobile .tool-count { display: none; }
+.layout-mobile .entry { padding: 16px 14px 14px; }
+.layout-mobile .hero-title { font-size: 30px; white-space: normal; }
+.layout-mobile .hero-sub { max-width: 100%; }
+.layout-mobile .feature-row { flex-direction: column; }
+.layout-mobile .feature-copy .small { display: block; }
+.layout-mobile .feature-card { padding: 10px 12px; }
+.layout-mobile .right { padding: 0 12px 8px; }
+.layout-mobile .right-head { padding-top: 12px; margin-bottom: 8px; }
+.layout-mobile .right-head .stack { flex: 1; }
+.layout-mobile .rtabs { margin-top: 8px; }
+.layout-mobile .panel-scroll { padding-bottom: 8px; }
+.layout-mobile .avatar-editor { left: 12px; right: 12px; bottom: 64px; width: auto; z-index: 60; background-color: rgba(255,255,255,0.95); backdrop-filter: blur(20px) saturate(1.5); box-shadow: 0 20px 48px rgba(30,45,100,0.24); }
+
+.mobile-me { flex-direction: column; }
+.me-head { flex-direction: row; align-items: center; justify-content: space-between; padding: 14px 14px 8px; }
+.me-title { font-size: 24px; font-weight: 700; color: #161619; }
+.me-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.me-profile { display: flex; flex-direction: row; align-items: center; gap: 10px; padding: 14px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.9); background-image: linear-gradient(140deg, rgba(226,236,255,0.86), rgba(255,232,244,0.8) 56%, rgba(255,246,214,0.86)); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 10px 24px rgba(55,70,130,0.08); }
+.avatar-xl { width: 52px; height: 52px; border-radius: 16px; } .avatar-xl .avatar-glyph { font-size: 18px; } .avatar-xl.avatar-emoji .avatar-glyph { font-size: 28px; }
+.me-copy { flex: 1; gap: 2px; min-width: 0; } .me-name { font-size: 16px; font-weight: 700; color: #17171b; }
+.me-edit { height: 30px; padding: 0 10px; font-size: 10px; border-radius: 10px; flex-shrink: 0; }
+.me-card { padding: 12px; border-radius: 18px; border: 1px solid rgba(255,255,255,0.9); background-color: rgba(255,255,255,0.62); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 6px 16px rgba(40,55,110,0.07); display: flex; flex-direction: column; gap: 6px; }
+.me-card-top { flex-direction: row; align-items: center; justify-content: space-between; }
+.me-code { font-size: 22px; font-weight: 700; color: #1a1b22; letter-spacing: 2.5px; }
+.me-hint { line-height: 1.5; }
+.me-copy-btn { margin-top: 2px; }
+.me-row { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; padding: 3px 0; }
+.me-row-label { font-size: 12px; font-weight: 600; color: #2c2e3a; }
+.me-leave { height: 42px; border-radius: 14px; font-size: 12px; font-weight: 700; }
+.me-foot { text-align: center; color: #a0a2ae; font-size: 8px; letter-spacing: 1px; padding: 4px 0 2px; }
+.mobile-tabs { height: 56px; flex-shrink: 0; flex-direction: row; align-items: stretch; padding: 5px 8px 6px; border-top: 1px solid rgba(255,255,255,0.7); background-color: rgba(255,255,255,0.5); backdrop-filter: blur(18px) saturate(1.4); gap: 2px; }
+.mtab { flex: 1; position: relative; border: none; border-radius: 13px; background-color: transparent; color: #83869a; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; transition: background-color 220ms ease, color 200ms ease, transform 240ms cubic-bezier(0.34,1.56,0.64,1); }
+.mtab:hover { color: #244bff; background-color: rgba(255,255,255,0.55); }
+.mtab:active { transform: scale(0.94); transition-duration: 90ms; }
+.mtab.mtab-on { color: #244bff; background-color: rgba(36,75,255,0.1); }
+.mtab-label { font-size: 9px; font-weight: 700; }
+.mtab-badge { position: absolute; top: 2px; right: 22%; min-width: 14px; height: 14px; padding: 0 4px; border-radius: 7px; background-image: linear-gradient(140deg,#ff7fb2,#ff4d95); display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 6px rgba(255,80,150,0.34); }
+.mtab-badge-text { color: #ffffff; font-size: 8px; font-weight: 700; }
+
 @media (prefers-reduced-motion: reduce) { .orb, .eyebrow-chip, .eyebrow-dot, .hero-kicker, .hero-title, .hero-sub, .hero-art, .ribbon-art, .entry-form, .feature-card, .feature-icon, .channel, .side-hero, .hero-orbit, .chat-head, .intro, .message, .promo-card, .promo-spark, .tip-card, .invite-card, .member-row, .notice, .unread, .copy-main.copied, .live-on .lamp, .user-dot.online, .nav-orb, .tag-dot, .avatar-editor, .emoji-tray, .file-row, .timeline-card, .stat-row, .stats-hero, .notice-card, .recalled-pill, .stat-bar { animation: none; } .primary, .dark, .outline, .copy, .feature-card, .tip-card, .promo-card, .channel, .bubble, .avatar, .field, .composer, .icon-btn, .rtab, .tool-btn, .file-download, .file-save, .rail-btn, .zoom-label, .emoji-btn, .ae-option, .tone-swatch { transition: none; } }
 </style>

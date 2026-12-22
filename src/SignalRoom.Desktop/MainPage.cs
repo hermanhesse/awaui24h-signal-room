@@ -25,6 +25,9 @@ public partial class MainPage
     readonly State<long[]> _seen = new([0, 0, 0]);
     readonly State<int> _zoom = new(100);
     readonly State<string> _rightTab = new("notice");
+    readonly State<string> _layout = new("desktop");
+    readonly State<string> _mobilePage = new("chat");
+    readonly State<bool> _rightOpen = new(false);
     readonly State<bool> _emojiOpen = new(false), _avatarOpen = new(false), _uploading = new(false), _announcing = new(false);
     readonly State<string> _avatar = new(""), _avatarDraft = new(""), _announcementDraft = new("");
     readonly State<int> _avatarTone = new(-1), _avatarToneDraft = new(0);
@@ -62,6 +65,8 @@ public partial class MainPage
     string MyAvatar => _me.Value is { } me ? me.Avatar : _avatar.Value;
     int MyTone => _me.Value is { } me ? me.Tone : (_avatarTone.Value >= 0 ? _avatarTone.Value : 0);
     string RightTabTitle => _rightTab.Value switch { "notice" => "公告栏", "files" => "文件库", "timeline" => "发布时间线", "stats" => "话痨统计", _ => "在线成员" };
+    string LayoutLabel => _layout.Value == "mobile" ? "手机" : _layout.Value == "compact" ? "紧凑" : "宽屏";
+    int TotalUnread => RoomHost.Channels.Sum(c => Unread(c.Id));
 
     int TotalMessages => _snapshot.Value.Messages.Count(m => !m.Recalled);
     int TotalChars => _snapshot.Value.Messages.Where(m => !m.Recalled).Sum(m => m.Text.Length);
@@ -133,12 +138,59 @@ public partial class MainPage
     void ApplyAvatar() => _ = ApplyAvatarAsync();
     void ToggleEmoji() => _emojiOpen.Value = !_emojiOpen.Peek();
     void InsertEmoji(string emoji) => _draft.Value = _draft.Peek() + emoji;
-    void OpenTab(string tab) => _rightTab.Value = tab;
-    void ShowNotice() => _rightTab.Value = "notice";
-    void ShowFiles() => _rightTab.Value = "files";
-    void ShowTimeline() => _rightTab.Value = "timeline";
-    void ShowStats() => _rightTab.Value = "stats";
-    void ShowMembers() => _rightTab.Value = "members";
+    void OpenTab(string tab)
+    {
+        if (_layout.Peek() == "compact" && _rightOpen.Peek() && _rightTab.Peek() == tab) { _rightOpen.Value = false; return; }
+        _rightTab.Value = tab;
+        if (_layout.Peek() == "compact") _rightOpen.Value = true;
+        else if (_layout.Peek() == "mobile") { _avatarOpen.Value = false; _emojiOpen.Value = false; _mobilePage.Value = "panel"; }
+    }
+    void ShowNotice() => OpenTab("notice");
+    void ShowFiles() => OpenTab("files");
+    void ShowTimeline() => OpenTab("timeline");
+    void ShowStats() => OpenTab("stats");
+    void ShowMembers() => OpenTab("members");
+    void CloseRight() => _rightOpen.Value = false;
+
+    void UseDesktop() => SetLayout("desktop");
+    void UseCompact() => SetLayout("compact");
+    void UseMobile() => SetLayout("mobile");
+    void SetLayout(string layout)
+    {
+        if (_layout.Peek() == layout) return;
+        _layout.Value = layout;
+        _rightOpen.Value = false;
+        _avatarOpen.Value = false;
+        _emojiOpen.Value = false;
+        if (layout == "mobile")
+        {
+            if (_zoom.Peek() != 100) SetZoom(100);
+            var page = _mobilePage.Peek();
+            _mobilePage.Value = _mode.Peek() == 0 ? "chat" : page is "list" or "me" ? page : "chat";
+        }
+        ApplyWindowSize(layout);
+    }
+    void ApplyWindowSize(string layout)
+    {
+        try
+        {
+            var window = Root?.Host?.Window;
+            if (window is null) return;
+            var (w, h) = layout == "mobile" ? (430f, 820f) : layout == "compact" ? (940f, 760f) : (1280f, 830f);
+            window.SetClientSize(new AwAUI.Size(w, h));
+        }
+        catch (Exception) { }
+    }
+    void MobileList() => MobileGo("list");
+    void MobileChat() => MobileGo("chat");
+    void MobilePanel() => MobileGo("panel");
+    void MobileMe() => MobileGo("me");
+    void MobileGo(string page)
+    {
+        _avatarOpen.Value = false;
+        if (page != "chat") _emojiOpen.Value = false;
+        _mobilePage.Value = page;
+    }
     void FormatBold() => WrapFormat("**", "**", "加粗文字");
     void FormatItalic() => WrapFormat("*", "*", "斜体文字");
     void FormatCode() => WrapFormat("`", "`", "代码");
@@ -157,6 +209,7 @@ public partial class MainPage
     void ResetZoom() => SetZoom(100);
     void SetZoom(int value)
     {
+        if (_layout.Peek() == "mobile" && value != 100) return;
         var next = Math.Clamp(value, 80, 140);
         if (next == _zoom.Peek()) return;
         _zoom.Value = next;
@@ -300,6 +353,8 @@ public partial class MainPage
                     _rightTab.Value = "notice";
                     _emojiOpen.Value = false;
                     _avatarOpen.Value = false;
+                    _rightOpen.Value = false;
+                    if (_layout.Peek() == "mobile") _mobilePage.Value = "chat";
                 });
                 FollowBottom();
                 _ = PollAsync(connected, _generation, start.Revision, cancellation.Token);
@@ -652,7 +707,13 @@ public partial class MainPage
 
     void Select(string channel)
     {
-        Reactive.Batch(() => { _channel.Value = channel; MarkSeen(channel, LastMessage(_snapshot.Peek(), channel)); });
+        Reactive.Batch(() =>
+        {
+            _channel.Value = channel;
+            MarkSeen(channel, LastMessage(_snapshot.Peek(), channel));
+            if (_layout.Peek() == "compact") _rightOpen.Value = false;
+            if (_layout.Peek() == "mobile") { _mobilePage.Value = "chat"; _avatarOpen.Value = false; _emojiOpen.Value = false; }
+        });
         FollowBottom();
     }
 
@@ -748,6 +809,31 @@ public partial class MainPage
         return lines;
     }
 
+    string ChannelPreview(string channel)
+    {
+        var messages = _snapshot.Value.Messages.Where(m => m.Channel == channel).ToArray();
+        if (messages.Length == 0) return RoomHost.Channels.First(c => c.Id == channel).Note;
+        var last = messages[^1];
+        if (last.Recalled) return "撤回了一条消息";
+        var text = last.Text.Length > 0 ? StripFormat(last.Text) : "";
+        if (last.File is { } file) text = text.Length > 0 ? $"[文件] {file.Name} · {text}" : $"[文件] {file.Name}";
+        text = text.Replace("\n", " ").Trim();
+        return text.Length > 26 ? text[..26] + "…" : text;
+    }
+
+    static string StripFormat(string text) => text.Replace("**", "").Replace("`", "").Replace("*", "");
+
+    string ChannelTime(string channel)
+    {
+        var messages = _snapshot.Value.Messages.Where(m => m.Channel == channel).ToArray();
+        if (messages.Length == 0) return "";
+        var time = messages[^1].Time.ToLocalTime();
+        var today = (_demo.Value ? DemoTime : DateTimeOffset.Now).ToLocalTime().Date;
+        if (time.Date == today) return time.ToString("HH:mm", CultureInfo.InvariantCulture);
+        if (time.Date == today.AddDays(-1)) return "昨天";
+        return time.ToString("MM/dd", CultureInfo.InvariantCulture);
+    }
+
     void NextAddress()
     {
         var list = _addresses.Peek();
@@ -804,6 +890,9 @@ public partial class MainPage
             _emojiOpen.Value = false;
             _avatarOpen.Value = false;
             _rightTab.Value = "notice";
+            _rightOpen.Value = false;
+            _channel.Value = "general";
+            if (_layout.Peek() == "mobile") _mobilePage.Value = "chat";
             _announcementDraft.Value = "";
             _avatarTone.Value = -1;
             _notice.Value = reason;
