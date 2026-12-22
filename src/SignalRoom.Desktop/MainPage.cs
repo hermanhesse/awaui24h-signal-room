@@ -32,6 +32,12 @@ public partial class MainPage
     readonly State<string> _avatar = new(""), _avatarDraft = new(""), _announcementDraft = new("");
     readonly State<int> _avatarTone = new(-1), _avatarToneDraft = new(0);
     readonly State<string> _savingId = new("");
+    readonly State<bool> _searchOpen = new(false), _atBottom = new(true);
+    readonly State<string> _searchText = new(""), _typingText = new(""), _replyQuote = new("");
+    readonly State<long?> _replyTo = new((long?)null);
+    readonly State<int> _newBelow = new(0);
+    readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
+    DateTimeOffset _lastTypingSent = DateTimeOffset.MinValue;
     readonly Dictionary<string, (string Name, string Mime, byte[] Data)> _demoFiles = new(StringComparer.Ordinal);
     readonly ScrollController _scroller = new();
     RoomHost? _host;
@@ -47,13 +53,40 @@ public partial class MainPage
     public sealed record TimelineGroup(string Date, SharedFile[] Items);
     public sealed record TextRun(string Text, string Style, int Key = 0);
     public sealed record FormatLine(string Key, TextRun[] Runs);
+    public sealed record MessageRow(Message Message, bool Grouped, bool Searching);
 
     Channel CurrentChannel => RoomHost.Channels.First(c => c.Id == _channel.Value);
     Message[] VisibleMessages => _snapshot.Value.Messages.Where(m => m.Channel == _channel.Value).ToArray();
+    MessageRow[] Rows
+    {
+        get
+        {
+            var query = _searchText.Value.Trim();
+            var searching = _searchOpen.Value && query.Length > 0;
+            var source = VisibleMessages;
+            if (searching)
+                source = source.Where(m => !m.Recalled && (
+                    (m.Text.Length > 0 && ContainsText(m.Text, query)) ||
+                    (m.File is { } f && ContainsText(f.Name, query)) ||
+                    ContainsText(m.Sender.Name, query))).ToArray();
+            var rows = new List<MessageRow>();
+            Message? prev = null;
+            foreach (var m in source)
+            {
+                var grouped = !searching && !m.Recalled && prev is { Recalled: false } && m.ReplyTo is null &&
+                    prev.Sender.Id == m.Sender.Id && m.Time - prev.Time < TimeSpan.FromMinutes(5);
+                rows.Add(new MessageRow(m, grouped, searching));
+                prev = m;
+            }
+            return rows.ToArray();
+        }
+    }
+    static bool ContainsText(string haystack, string needle) => haystack.Contains(needle, StringComparison.OrdinalIgnoreCase);
     SharedFile[] Files => (_snapshot.Value.Files ?? []).OrderByDescending(f => f.Time).ToArray();
     Announcement? Notice => _snapshot.Value.Notice;
     int OnlineCount => _snapshot.Value.Members.Length;
     int DraftLength => _draft.Value.Length;
+    int DraftHeight => Math.Clamp(34 + Math.Max(0, _draft.Value.Split('\n').Length - 1) * 17, 34, 92);
     bool IsHost => _mode.Value == 1;
     bool CanPublish => _demo.Value || _mode.Value == 1;
     int FileTotalSize => Files.Sum(f => (int)f.Size);
@@ -137,7 +170,74 @@ public partial class MainPage
     void PublishNotice() => _ = PublishNoticeAsync();
     void ApplyAvatar() => _ = ApplyAvatarAsync();
     void ToggleEmoji() => _emojiOpen.Value = !_emojiOpen.Peek();
-    void InsertEmoji(string emoji) => _draft.Value = _draft.Peek() + emoji;
+    void InsertEmoji(string emoji) { _draft.Value = _draft.Peek() + emoji; NoteTyping(); }
+    void OnDraftChange(InputEvent _) => NoteTyping();
+    void OnDraftKey(KeyEvent e)
+    {
+        if (e.IsComposing) return;
+        NoteTyping();
+        if (e.PhysicalKey == PhysicalKey.Escape || e.Key == "Escape") { CancelPanels(); return; }
+        if (e.HasPrimaryModifier && (e.PhysicalKey == PhysicalKey.KeyF || e.Key == "f")) { OpenSearch(); return; }
+        if (e.PhysicalKey is PhysicalKey.Enter or PhysicalKey.NumpadEnter || e.Key == "Enter")
+        {
+            if (e.Modifiers.HasFlag(KeyModifiers.Shift)) return;
+            Send();
+            Root?.RequestAfterLayout(() => { if (IsMounted && _draft.Peek().Trim().Length == 0) _draft.Value = ""; });
+        }
+    }
+    void CancelPanels()
+    {
+        _emojiOpen.Value = false;
+        _avatarOpen.Value = false;
+        CloseSearch();
+        CancelReply();
+    }
+    void OpenSearch() { _searchOpen.Value = true; _emojiOpen.Value = false; _avatarOpen.Value = false; }
+    void CloseSearch()
+    {
+        _searchOpen.Value = false;
+        _searchText.Value = "";
+    }
+    void Reply(Message item)
+    {
+        if (item.Recalled) return;
+        var summary = StripFormat(item.Text).Replace("\n", " ").Trim();
+        if (summary.Length == 0 && item.File is { } f) summary = "[文件] " + f.Name;
+        if (summary.Length > 70) summary = summary[..70] + "…";
+        _replyTo.Value = item.Id;
+        _replyQuote.Value = $"{item.Sender.Name}：{summary}";
+        _emojiOpen.Value = false;
+    }
+    void CancelReply() { _replyTo.Value = null; _replyQuote.Value = ""; }
+    void CopyMessage(Message item) => _ = CopyMessageAsync(item);
+    async Task CopyMessageAsync(Message item)
+    {
+        if (item.Recalled) return;
+        var text = StripFormat(item.Text).Replace("\n", " ").Trim();
+        if (item.File is { } f) text = (text.Length > 0 ? text + " " : "") + $"[{f.Name}]";
+        if (text.Length == 0) return;
+        try
+        {
+            var clipboard = Root?.Platform?.Clipboard;
+            if (clipboard is not null && clipboard.IsSupported)
+            {
+                await clipboard.SetTextAsync(text).ConfigureAwait(false);
+                OnUI(() => _notice.Value = "已复制消息内容。");
+            }
+            else OnUI(() => _notice.Value = "当前平台不支持剪贴板。");
+        }
+        catch { OnUI(() => _notice.Value = "复制失败，请重试。"); }
+    }
+    void NoteTyping()
+    {
+        if (_demo.Peek() || _mode.Peek() == 0 || _client is null || !_healthy.Peek()) return;
+        var now = DateTimeOffset.UtcNow;
+        if (now - _lastTypingSent < TimeSpan.FromSeconds(3)) return;
+        _lastTypingSent = now;
+        var client = _client;
+        var cancellation = _poll?.Token ?? default;
+        _ = Task.Run(async () => { try { await client.TypingAsync(cancellation).ConfigureAwait(false); } catch { } });
+    }
     void OpenTab(string tab)
     {
         if (_layout.Peek() == "compact" && _rightOpen.Peek() && _rightTab.Peek() == tab) { _rightOpen.Value = false; return; }
@@ -202,6 +302,7 @@ public partial class MainPage
         var draft = _draft.Peek();
         var inner = string.IsNullOrWhiteSpace(draft) ? placeholder : draft.Trim();
         _draft.Value = prefix + inner + suffix;
+        NoteTyping();
         _emojiOpen.Value = false;
     }
 
@@ -428,13 +529,18 @@ public partial class MainPage
         if (draft.Length == 0) { _notice.Value = "输入一些内容再发送。"; return; }
         if (draft.Length > 1000) { _notice.Value = "每条消息最多 1000 个字符。"; return; }
         var ch = _channel.Peek();
+        var replyTo = _replyTo.Peek();
+        var replyQuote = replyTo is not null ? _replyQuote.Peek() : null;
         if (_demo.Peek())
         {
             var view = _snapshot.Peek();
-            Apply(view with { Revision = view.Revision + 1, Messages = [.. view.Messages, new(view.Messages.Select(m => m.Id).DefaultIfEmpty().Max() + 1, ch, _me.Peek()!, draft, DateTimeOffset.Now)] });
+            var targetId = view.Messages.Select(m => m.Id).DefaultIfEmpty().Max() + 1;
+            Apply(view with { Revision = view.Revision + 1, Messages = [.. view.Messages, new(targetId, ch, _me.Peek()!, draft, DateTimeOffset.Now, null, false, replyTo, replyQuote)] });
             _notice.Value = "";
             _draft.Value = "";
+            _drafts[ch] = "";
             _emojiOpen.Value = false;
+            CancelReply();
             FollowBottom();
             return;
         }
@@ -447,12 +553,13 @@ public partial class MainPage
         _notice.Value = "";
         try
         {
-            var sent = await client.SendAsync(ch, draft, cancellation).ConfigureAwait(false);
+            var sent = await client.SendAsync(ch, draft, replyTo, cancellation).ConfigureAwait(false);
             OnUI(() =>
             {
                 if (_generation != generation || !IsMounted) return;
                 _sending.Value = false;
-                if (_draft.Peek() == original) _draft.Value = "";
+                if (_draft.Peek() == original) { _draft.Value = ""; _drafts[ch] = ""; }
+                CancelReply();
                 var current = _snapshot.Peek();
                 if (!current.Messages.Any(m => m.Id == sent.Id)) Apply(current with { Revision = current.Revision + 1, Messages = [.. current.Messages, sent] });
                 if (_channel.Peek() == ch) FollowBottom();
@@ -700,24 +807,55 @@ public partial class MainPage
         var channel = _channel.Peek();
         var prior = LastMessage(before, channel);
         var latest = LastMessage(snapshot, channel);
-        var follow = _scroller.MaxOffset.Y - _scroller.OffsetY < 45;
-        Reactive.Batch(() => { _snapshot.Value = snapshot; MarkSeen(channel, latest); });
+        var follow = _atBottom.Peek() || _scroller.MaxOffset.Y - _scroller.OffsetY < 45;
+        var typing = snapshot.Typing ?? [];
+        var typingText = typing.Length == 0 ? "" : string.Join("、", typing.Take(3)) + (typing.Length > 3 ? " 等人" : "") + " 正在输入…";
+        Reactive.Batch(() =>
+        {
+            _snapshot.Value = snapshot;
+            MarkSeen(channel, latest);
+            _typingText.Value = typingText;
+        });
         if (follow && prior != latest) FollowBottom();
+        else if (prior != latest)
+        {
+            var incoming = snapshot.Messages.Count(m => m.Channel == channel && m.Id > prior && m.Sender.Id != _me.Value?.Id);
+            if (incoming > 0) _newBelow.Value = _newBelow.Peek() + incoming;
+        }
     }
 
     void Select(string channel)
     {
+        _drafts[_channel.Peek()] = _draft.Peek();
+        var restored = _drafts.GetValueOrDefault(channel, "");
         Reactive.Batch(() =>
         {
             _channel.Value = channel;
+            _draft.Value = restored;
             MarkSeen(channel, LastMessage(_snapshot.Peek(), channel));
+            _newBelow.Value = 0;
+            _searchOpen.Value = false;
+            _searchText.Value = "";
+            CancelReply();
             if (_layout.Peek() == "compact") _rightOpen.Value = false;
             if (_layout.Peek() == "mobile") { _mobilePage.Value = "chat"; _avatarOpen.Value = false; _emojiOpen.Value = false; }
         });
         FollowBottom();
     }
 
-    void FollowBottom() => Root?.RequestAfterLayout(() => { if (IsMounted) _scroller.JumpTo(0, _scroller.MaxOffset.Y); });
+    void FollowBottom()
+    {
+        _atBottom.Value = true;
+        _newBelow.Value = 0;
+        Root?.RequestAfterLayout(() => { if (IsMounted) _scroller.JumpTo(0, _scroller.MaxOffset.Y); });
+    }
+    void JumpLatest() => FollowBottom();
+    void OnTranscriptScroll(ScrollEvent e)
+    {
+        var atBottom = (e.Controller?.MaxOffset.Y ?? 0) - e.Offset.Y < 45;
+        if (atBottom != _atBottom.Peek()) _atBottom.Value = atBottom;
+        if (atBottom && _newBelow.Peek() > 0) _newBelow.Value = 0;
+    }
     static long LastMessage(Snapshot snapshot, string channel) => snapshot.Messages.Where(m => m.Channel == channel).Select(m => m.Id).DefaultIfEmpty().Max();
     static int ChannelNumber(string channel) => channel == "general" ? 0 : channel == "project" ? 1 : 2;
     void MarkSeen(string channel, long id)
@@ -889,6 +1027,13 @@ public partial class MainPage
             _savingId.Value = "";
             _emojiOpen.Value = false;
             _avatarOpen.Value = false;
+            _drafts.Clear();
+            _searchOpen.Value = false;
+            _searchText.Value = "";
+            _typingText.Value = "";
+            _newBelow.Value = 0;
+            _atBottom.Value = true;
+            CancelReply();
             _rightTab.Value = "notice";
             _rightOpen.Value = false;
             _channel.Value = "general";

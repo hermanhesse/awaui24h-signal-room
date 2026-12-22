@@ -58,11 +58,17 @@ public sealed class RoomClient : IDisposable
         return await response.Content.ReadFromJsonAsync(RoomJson.Default.Snapshot, cancellation).ConfigureAwait(false);
     }
 
-    public async Task<Message> SendAsync(string channel, string text, CancellationToken cancellation = default)
+    public async Task<Message> SendAsync(string channel, string text, long? replyTo = null, CancellationToken cancellation = default)
     {
-        using var response = await _http.PostAsJsonAsync("v1/message", new SendRequest(channel, text), RoomJson.Default.SendRequest, cancellation).ConfigureAwait(false);
+        using var response = await _http.PostAsJsonAsync("v1/message", new SendRequest(channel, text, replyTo), RoomJson.Default.SendRequest, cancellation).ConfigureAwait(false);
         await Check(response, cancellation).ConfigureAwait(false);
         return await response.Content.ReadFromJsonAsync(RoomJson.Default.Message, cancellation).ConfigureAwait(false) ?? throw new RoomException("消息未收到确认。");
+    }
+
+    public async Task TypingAsync(CancellationToken cancellation = default)
+    {
+        using var response = await _http.PostAsync("v1/typing", null, cancellation).ConfigureAwait(false);
+        await Check(response, cancellation).ConfigureAwait(false);
     }
 
     public async Task<Message> SendFileAsync(string channel, string name, string mime, byte[] data, string caption = "", CancellationToken cancellation = default)

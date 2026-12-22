@@ -22,13 +22,13 @@ namespace SignalRoom.Core;
 public sealed record Channel(string Id, string Name, string Note);
 public sealed record Member(string Id, string Name, int Tone, string Avatar = "");
 public sealed record Attachment(string Id, string Name, long Size, string Mime);
-public sealed record Message(long Id, string Channel, Member Sender, string Text, DateTimeOffset Time, Attachment? File = null, bool Recalled = false);
+public sealed record Message(long Id, string Channel, Member Sender, string Text, DateTimeOffset Time, Attachment? File = null, bool Recalled = false, long? ReplyTo = null, string? ReplyQuote = null);
 public sealed record Announcement(string Text, string Author, DateTimeOffset Time);
 public sealed record SharedFile(string Id, string Name, long Size, string Mime, string Channel, Member Sender, DateTimeOffset Time, long MessageId);
-public sealed record Snapshot(long Revision, Member[] Members, Message[] Messages, Announcement? Notice = null, SharedFile[]? Files = null);
+public sealed record Snapshot(long Revision, Member[] Members, Message[] Messages, Announcement? Notice = null, SharedFile[]? Files = null, string[]? Typing = null);
 public sealed record Joined(string Token, Member Me);
 public sealed record JoinRequest(string Code, string Name, string? Avatar = null, int? Tone = null);
-public sealed record SendRequest(string Channel, string Text);
+public sealed record SendRequest(string Channel, string Text, long? ReplyTo = null);
 public sealed record UploadRequest(string Channel, string Name, string Mime, string Data, string? Caption = null);
 public sealed record RecallRequest(long MessageId);
 public sealed record AnnouncementRequest(string? Text);
@@ -82,6 +82,7 @@ public sealed class RoomHost : IAsyncDisposable
     readonly List<Message> _messages = [];
     readonly List<SharedFile> _shared = [];
     readonly Dictionary<string, byte[]> _fileData = new(StringComparer.Ordinal);
+    readonly Dictionary<string, DateTimeOffset> _typing = new(StringComparer.Ordinal);
     readonly WebApplication _app;
     long _revision, _sequence, _fileSequence;
     int _nextTone;
@@ -117,6 +118,7 @@ public sealed class RoomHost : IAsyncDisposable
         app.MapPost("/v1/recall", (HttpRequest request, RecallRequest recall) => Recall(request.Headers.Authorization.ToString(), recall));
         app.MapPost("/v1/announcement", (HttpRequest request, AnnouncementRequest notice) => Announce(request.Headers.Authorization.ToString(), notice));
         app.MapPost("/v1/profile", (HttpRequest request, ProfileRequest profile) => Profile(request.Headers.Authorization.ToString(), profile));
+        app.MapPost("/v1/typing", (HttpRequest request) => Typing(request.Headers.Authorization.ToString()));
         app.MapPost("/v1/leave", (HttpRequest request) => Leave(request.Headers.Authorization.ToString()));
     }
 
@@ -203,7 +205,12 @@ public sealed class RoomHost : IAsyncDisposable
             if (!TryParticipant(authorization, out var person)) return Error("会话已过期，请重新加入。", 401);
             person.LastSeen = DateTimeOffset.UtcNow;
             if (after == _revision) return Results.NoContent();
-            return Results.Ok(new Snapshot(_revision, _people.Values.Select(p => p.Member).ToArray(), _messages.ToArray(), _notice, _shared.ToArray()));
+            var typing = _typing.Keys
+                .Select(id => _people.Values.FirstOrDefault(p => p.Member.Id == id)?.Member.Name)
+                .Where(name => name is not null && name != person.Member.Name)
+                .Select(name => name!)
+                .ToArray();
+            return Results.Ok(new Snapshot(_revision, _people.Values.Select(p => p.Member).ToArray(), _messages.ToArray(), _notice, _shared.ToArray(), typing));
         }
     }
 
@@ -223,7 +230,19 @@ public sealed class RoomHost : IAsyncDisposable
             var now = DateTimeOffset.UtcNow;
             if (now - person.LastSent < TimeSpan.FromMilliseconds(220)) return Error("发得太快啦，稍等一下。", 429);
             person.LastSeen = person.LastSent = now;
-            var message = new Message(++_sequence, request.Channel, person.Member, text, now);
+            string? quote = null;
+            if (request.ReplyTo is { } targetId)
+            {
+                var target = _messages.FirstOrDefault(m => m.Id == targetId && m.Channel == request.Channel && !m.Recalled);
+                if (target is not null)
+                {
+                    var summary = (target.Text.Length > 0 ? target.Text.Replace("**", "").Replace("*", "").Replace("`", "") : target.File is { } att ? "[文件] " + att.Name : "")
+                        .Replace("\n", " ").Trim();
+                    if (summary.Length > 70) summary = summary[..70] + "…";
+                    quote = target.Sender.Name + "：" + summary;
+                }
+            }
+            var message = new Message(++_sequence, request.Channel, person.Member, text, now, null, false, request.ReplyTo, quote);
             _messages.Add(message);
             TrimChannel(request.Channel);
             _revision++;
@@ -337,6 +356,20 @@ public sealed class RoomHost : IAsyncDisposable
         }
     }
 
+    IResult Typing(string authorization)
+    {
+        lock (_gate)
+        {
+            Prune();
+            if (!TryParticipant(authorization, out var person)) return Error("会话已过期，请重新加入。", 401);
+            var wasTyping = _typing.ContainsKey(person.Member.Id);
+            _typing[person.Member.Id] = DateTimeOffset.UtcNow.AddSeconds(12);
+            person.LastSeen = DateTimeOffset.UtcNow;
+            if (!wasTyping) _revision++;
+            return Results.Ok();
+        }
+    }
+
     void TrimChannel(string channel)
     {
         while (_messages.Count(m => m.Channel == channel) > 100)
@@ -356,7 +389,11 @@ public sealed class RoomHost : IAsyncDisposable
     {
         lock (_gate)
         {
-            if (authorization.StartsWith("Bearer ", StringComparison.Ordinal) && _people.Remove(authorization[7..])) _revision++;
+            if (authorization.StartsWith("Bearer ", StringComparison.Ordinal) && _people.Remove(authorization[7..], out var departed))
+            {
+                _typing.Remove(departed.Member.Id);
+                _revision++;
+            }
             return Results.NoContent();
         }
     }
@@ -369,6 +406,9 @@ public sealed class RoomHost : IAsyncDisposable
             _people.Remove(key);
             _revision++;
         }
+        var expiredTyping = _typing.Where(x => x.Value < DateTimeOffset.UtcNow).Select(x => x.Key).ToArray();
+        foreach (var id in expiredTyping) _typing.Remove(id);
+        if (expiredTyping.Length > 0) _revision++;
         if (_ownerId.Length > 0 && _people.Count > 0 && !_people.Values.Any(p => p.Member.Id == _ownerId))
         {
             _ownerId = _people.Values.First().Member.Id;

@@ -88,3 +88,16 @@ await Expect<RoomException>(() => carol.RecallAsync(fileMessage.Id), "recalled m
 var textMessage = await carol.SendAsync("general", "这条会被撤回");
 var recalledText = await carol.RecallAsync(textMessage.Id);
 Ensure(recalledText.Recalled && (await alice.ReadAsync())!.Messages.Single(m => m.Id == textMessage.Id).Recalled, "text message recall propagates");
+
+await Task.Delay(260);
+var quoted = await carol.SendAsync("general", "我引用你刚才那句", sent.Id);
+var quoteView = (await alice.ReadAsync())!;
+var storedQuote = quoteView.Messages.Single(m => m.Id == quoted.Id);
+Ensure(quoted.ReplyTo == sent.Id && storedQuote.ReplyTo == sent.Id && storedQuote.ReplyQuote is { Length: > 0 } && storedQuote.ReplyQuote.StartsWith("小岚："), "reply-to carries original message and quote");
+await carol.RecallAsync(quoted.Id);
+await Task.Delay(260);
+var quotingRecalled = await carol.SendAsync("general", "引用已撤回的消息", quoted.Id);
+Ensure(quotingRecalled.ReplyTo == quoted.Id && quotingRecalled.ReplyQuote is null, "replying to a recalled message drops the quote");
+await carol.TypingAsync();
+var typingView = (await alice.ReadAsync())!;
+Ensure(typingView.Typing is { } typing && typing.Contains("小满") && !typing.Contains("小岚"), "typing indicator reaches peers and excludes self");
