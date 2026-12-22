@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using AwAUI.Platform;
 using AwAUI.UI;
@@ -10,6 +11,10 @@ namespace SignalRoom.Desktop;
 public partial class MainPage
 {
     static readonly Snapshot Empty = new(-1, [], []);
+    public static readonly string[] EmojiChoices = ["😀", "😄", "😂", "😅", "😊", "😉", "😎", "🤔", "🥳", "😴", "🤯", "😭", "😍", "🔥", "👍", "👏", "🙏", "🎉", "✨", "💡", "✅", "📌", "☕", "🚀"];
+    public static readonly string[] AvatarChoices = ["🦊", "🐼", "🐱", "🐰", "🐻", "🐨", "🦁", "🐯", "🐸", "🐧", "🦄", "🐙"];
+    public sealed record EmojiRow(string Key, string[] Items);
+    public static readonly EmojiRow[] EmojiRows = [new("top", EmojiChoices[..12]), new("bottom", EmojiChoices[12..])];
     readonly State<int> _mode = new(0);
     readonly State<bool> _demo = new(false), _busy = new(false), _sending = new(false), _healthy = new(false), _copied = new(false);
     readonly State<string> _nickname = new(""), _inviteText = new(""), _draft = new(""), _notice = new(""), _channel = new("general");
@@ -18,6 +23,13 @@ public partial class MainPage
     readonly State<Invite[]> _addresses = new([]);
     readonly State<Snapshot> _snapshot = new(Empty);
     readonly State<long[]> _seen = new([0, 0, 0]);
+    readonly State<int> _zoom = new(100);
+    readonly State<string> _rightTab = new("notice");
+    readonly State<bool> _emojiOpen = new(false), _avatarOpen = new(false), _uploading = new(false), _announcing = new(false);
+    readonly State<string> _avatar = new(""), _avatarDraft = new(""), _announcementDraft = new("");
+    readonly State<int> _avatarTone = new(-1), _avatarToneDraft = new(0);
+    readonly State<string> _savingId = new("");
+    readonly Dictionary<string, (string Name, string Mime, byte[] Data)> _demoFiles = new(StringComparer.Ordinal);
     readonly ScrollController _scroller = new();
     RoomHost? _host;
     RoomClient? _client;
@@ -27,20 +39,60 @@ public partial class MainPage
     int _generation;
     bool _loopbackOnly;
 
+    public sealed record MemberStat(Member Member, int Count, int Chars, int Bar);
+    public sealed record ChannelStat(Channel Channel, int Count, int Bar);
+    public sealed record TimelineGroup(string Date, SharedFile[] Items);
+    public sealed record TextRun(string Text, string Style, int Key = 0);
+    public sealed record FormatLine(string Key, TextRun[] Runs);
+
     Channel CurrentChannel => RoomHost.Channels.First(c => c.Id == _channel.Value);
     Message[] VisibleMessages => _snapshot.Value.Messages.Where(m => m.Channel == _channel.Value).ToArray();
+    SharedFile[] Files => (_snapshot.Value.Files ?? []).OrderByDescending(f => f.Time).ToArray();
+    Announcement? Notice => _snapshot.Value.Notice;
     int OnlineCount => _snapshot.Value.Members.Length;
     int DraftLength => _draft.Value.Length;
+    bool IsHost => _mode.Value == 1;
+    bool CanPublish => _demo.Value || _mode.Value == 1;
+    int FileTotalSize => Files.Sum(f => (int)f.Size);
     string IdentityLabel => _demo.Value ? "演示用户" : _mode.Value == 1 ? "本机 · 房主" : _mode.Value == 2 ? "本机 · 成员" : "尚未加入房间";
     string ConnectionLabel => _demo.Value ? "演示会话" : _mode.Value == 0 ? "等待连接" : !_healthy.Value ? "重连中" : _mode.Value == 1 ? (_loopbackOnly ? "仅本机可用" : "房间运行中") : "已加入房间";
     string InviteHint => _demo.Value ? "这里展示邀请码的位置。退出演示后可创建真实房间。" : _mode.Value == 0 ? "创建房间后，把邀请地址发给同一网络下的朋友。" : _loopbackOnly ? "未找到可用的局域网地址；此邀请仅能连接本机。" : "对方需要运行近场，并与房主处于同一个局域网。";
     string TranscriptDate => (_demo.Value ? DemoTime : DateTimeOffset.Now).ToString("yyyy.MM.dd", CultureInfo.InvariantCulture) + " / 会话";
     string AddressLabel => $"切换地址 · {Array.IndexOf(_addresses.Value, _invite.Value) + 1}/{_addresses.Value.Length}";
+    string MyAvatar => _me.Value is { } me ? me.Avatar : _avatar.Value;
+    int MyTone => _me.Value is { } me ? me.Tone : (_avatarTone.Value >= 0 ? _avatarTone.Value : 0);
+    string RightTabTitle => _rightTab.Value switch { "notice" => "公告栏", "files" => "文件库", "timeline" => "发布时间线", "stats" => "话痨统计", _ => "在线成员" };
+
+    int TotalMessages => _snapshot.Value.Messages.Count(m => !m.Recalled);
+    int TotalChars => _snapshot.Value.Messages.Where(m => !m.Recalled).Sum(m => m.Text.Length);
+    int ActiveMembers => _snapshot.Value.Members.Count(m => _snapshot.Value.Messages.Any(x => !x.Recalled && x.Sender.Id == m.Id));
+    string TopChatter => ChatterStats().FirstOrDefault() is { Count: > 0 } top ? top.Member.Name : "暂无";
+
+    public MemberStat[] ChatterStats()
+    {
+        var messages = _snapshot.Value.Messages.Where(m => !m.Recalled).ToArray();
+        var max = Math.Max(1, _snapshot.Value.Members.Select(m => messages.Count(x => x.Sender.Id == m.Id)).DefaultIfEmpty(1).Max());
+        return _snapshot.Value.Members
+            .Select(m => new MemberStat(m, messages.Count(x => x.Sender.Id == m.Id), messages.Where(x => x.Sender.Id == m.Id).Sum(x => x.Text.Length), messages.Count(x => x.Sender.Id == m.Id) * 100 / max))
+            .Where(s => s.Count > 0 || _snapshot.Value.Members.Length <= 8)
+            .OrderByDescending(s => s.Count).ThenBy(s => s.Member.Name, StringComparer.Ordinal).ToArray();
+    }
+
+    public ChannelStat[] ChannelStats()
+    {
+        var messages = _snapshot.Value.Messages.Where(m => !m.Recalled).ToArray();
+        var max = Math.Max(1, RoomHost.Channels.Select(c => messages.Count(m => m.Channel == c.Id)).DefaultIfEmpty(1).Max());
+        return RoomHost.Channels.Select(c => { var n = messages.Count(m => m.Channel == c.Id); return new ChannelStat(c, n, n * 100 / max); }).ToArray();
+    }
+
+    public TimelineGroup[] TimelineGroups() => Files.GroupBy(f => f.Time.ToLocalTime().ToString("yyyy.MM.dd", CultureInfo.InvariantCulture))
+        .Select(g => new TimelineGroup(g.Key, g.OrderByDescending(f => f.Time).ToArray())).ToArray();
 
     protected override void OnMount()
     {
         _lifetime = new();
         _pump = Root?.Clock?.Schedule(TimeSpan.FromMilliseconds(32), DrainUI);
+        Root?.Host?.SetContentScale(1.0);
         if (LaunchOptions.Demo) ShowDemo();
     }
 
@@ -76,6 +128,113 @@ public partial class MainPage
     void Join() => _ = OpenAsync(false);
     void Send() => _ = SendAsync();
     void Copy() => _ = CopyAsync();
+    void Attach() => _ = AttachAsync();
+    void PublishNotice() => _ = PublishNoticeAsync();
+    void ApplyAvatar() => _ = ApplyAvatarAsync();
+    void ToggleEmoji() => _emojiOpen.Value = !_emojiOpen.Peek();
+    void InsertEmoji(string emoji) => _draft.Value = _draft.Peek() + emoji;
+    void OpenTab(string tab) => _rightTab.Value = tab;
+    void ShowNotice() => _rightTab.Value = "notice";
+    void ShowFiles() => _rightTab.Value = "files";
+    void ShowTimeline() => _rightTab.Value = "timeline";
+    void ShowStats() => _rightTab.Value = "stats";
+    void ShowMembers() => _rightTab.Value = "members";
+    void FormatBold() => WrapFormat("**", "**", "加粗文字");
+    void FormatItalic() => WrapFormat("*", "*", "斜体文字");
+    void FormatCode() => WrapFormat("`", "`", "代码");
+    void ClearAnnouncementDraft() => _announcementDraft.Value = "";
+    void SaveAttachment(Message item, Attachment att) => SaveFile(new SharedFile(att.Id, att.Name, att.Size, att.Mime, item.Channel, item.Sender, item.Time, item.Id));
+
+    void WrapFormat(string prefix, string suffix, string placeholder)
+    {
+        var draft = _draft.Peek();
+        var inner = string.IsNullOrWhiteSpace(draft) ? placeholder : draft.Trim();
+        _draft.Value = prefix + inner + suffix;
+        _emojiOpen.Value = false;
+    }
+
+    void ZoomBy(int delta) => SetZoom(_zoom.Peek() + delta);
+    void ResetZoom() => SetZoom(100);
+    void SetZoom(int value)
+    {
+        var next = Math.Clamp(value, 80, 140);
+        if (next == _zoom.Peek()) return;
+        _zoom.Value = next;
+        Root?.Host?.SetContentScale(next / 100.0);
+    }
+
+    void OnWheel(WheelEvent e)
+    {
+        if ((e.Modifiers & KeyModifiers.Control) == 0 || e.DeltaY == 0) return;
+        ZoomBy(e.DeltaY < 0 ? 10 : -10);
+    }
+
+    void ToggleAvatar()
+    {
+        if (_avatarOpen.Peek()) { _avatarOpen.Value = false; return; }
+        var me = _me.Peek();
+        _avatarDraft.Value = me?.Avatar ?? _avatar.Peek();
+        _avatarToneDraft.Value = me?.Tone ?? (_avatarTone.Peek() >= 0 ? _avatarTone.Peek() : 0);
+        _avatarOpen.Value = true;
+    }
+
+    void PickAvatar(string emoji) => _avatarDraft.Value = _avatarDraft.Peek() == emoji ? "" : emoji;
+    void PickTone(int tone) => _avatarToneDraft.Value = tone;
+
+    async Task ApplyAvatarAsync()
+    {
+        var avatar = _avatarDraft.Peek();
+        var tone = _avatarToneDraft.Peek();
+        _avatar.Value = avatar;
+        _avatarTone.Value = tone;
+        _avatarOpen.Value = false;
+        if (_demo.Peek())
+        {
+            var me = _me.Peek();
+            if (me is null) return;
+            var updated = me with { Avatar = avatar, Tone = tone };
+            var view = _snapshot.Peek();
+            Reactive.Batch(() =>
+            {
+                _me.Value = updated;
+                _snapshot.Value = view with
+                {
+                    Members = view.Members.Select(m => m.Id == updated.Id ? updated : m).ToArray(),
+                    Messages = view.Messages.Select(m => m.Sender.Id == updated.Id ? m with { Sender = updated } : m).ToArray(),
+                    Files = (view.Files ?? []).Select(f => f.Sender.Id == updated.Id ? f with { Sender = updated } : f).ToArray()
+                };
+                _notice.Value = "头像已更新（演示模式仅本机生效）。";
+            });
+            return;
+        }
+        if (_mode.Peek() == 0 || _client is null) { _notice.Value = "头像已选好，加入房间后会一起带上。"; return; }
+        var client = _client;
+        var generation = _generation;
+        try
+        {
+            var updated = await client.UpdateProfileAsync(avatar, tone).ConfigureAwait(false);
+            OnUI(() =>
+            {
+                if (_generation != generation || !IsMounted) return;
+                var view = _snapshot.Peek();
+                Reactive.Batch(() =>
+                {
+                    _me.Value = updated;
+                    _snapshot.Value = view with
+                    {
+                        Members = view.Members.Select(m => m.Id == updated.Id ? updated : m).ToArray(),
+                        Messages = view.Messages.Select(m => m.Sender.Id == updated.Id ? m with { Sender = updated } : m).ToArray(),
+                        Files = (view.Files ?? []).Select(f => f.Sender.Id == updated.Id ? f with { Sender = updated } : f).ToArray()
+                    };
+                    _notice.Value = "头像已更新。";
+                });
+            });
+        }
+        catch (Exception error)
+        {
+            OnUI(() => { if (_generation == generation && IsMounted) _notice.Value = error is RoomSessionExpired ? "会话已过期，请重新加入。" : error is RoomException ? error.Message : "头像更新失败，请稍后再试。"; });
+        }
+    }
 
     async Task OpenAsync(bool create)
     {
@@ -111,7 +270,9 @@ public partial class MainPage
                 if (loopbackOnly) addresses = [target];
             }
             else addresses = [target!];
-            client = await RoomClient.ConnectAsync(target!, nickname, lifetime).ConfigureAwait(false);
+            var avatar = _avatar.Peek();
+            var tone = _avatarTone.Peek() >= 0 ? _avatarTone.Peek() : (int?)null;
+            client = await RoomClient.ConnectAsync(target!, nickname, lifetime, avatar, tone).ConfigureAwait(false);
             var start = await client.ReadAsync(cancellation: lifetime).ConfigureAwait(false) ?? Empty;
             var connected = client;
             var serving = host;
@@ -129,10 +290,16 @@ public partial class MainPage
                     _healthy.Value = true;
                     _busy.Value = false;
                     _me.Value = connected.Me;
+                    _avatar.Value = connected.Me.Avatar;
+                    _avatarTone.Value = connected.Me.Tone;
                     _addresses.Value = addresses;
                     _invite.Value = addresses[0];
                     _seen.Value = RoomHost.Channels.Select(c => LastMessage(start, c.Id)).ToArray();
                     _snapshot.Value = start;
+                    _announcementDraft.Value = start.Notice?.Text ?? "";
+                    _rightTab.Value = "notice";
+                    _emojiOpen.Value = false;
+                    _avatarOpen.Value = false;
                 });
                 FollowBottom();
                 _ = PollAsync(connected, _generation, start.Revision, cancellation.Token);
@@ -209,9 +376,10 @@ public partial class MainPage
         if (_demo.Peek())
         {
             var view = _snapshot.Peek();
-            Apply(view with { Revision = view.Revision + 1, Messages = [..view.Messages, new(view.Messages.Select(m => m.Id).DefaultIfEmpty().Max() + 1, ch, _me.Peek()!, draft, DateTimeOffset.Now)] });
+            Apply(view with { Revision = view.Revision + 1, Messages = [.. view.Messages, new(view.Messages.Select(m => m.Id).DefaultIfEmpty().Max() + 1, ch, _me.Peek()!, draft, DateTimeOffset.Now)] });
             _notice.Value = "";
             _draft.Value = "";
+            _emojiOpen.Value = false;
             FollowBottom();
             return;
         }
@@ -231,7 +399,7 @@ public partial class MainPage
                 _sending.Value = false;
                 if (_draft.Peek() == original) _draft.Value = "";
                 var current = _snapshot.Peek();
-                if (!current.Messages.Any(m => m.Id == sent.Id)) Apply(current with { Messages = [..current.Messages, sent] });
+                if (!current.Messages.Any(m => m.Id == sent.Id)) Apply(current with { Revision = current.Revision + 1, Messages = [.. current.Messages, sent] });
                 if (_channel.Peek() == ch) FollowBottom();
             });
         }
@@ -243,6 +411,229 @@ public partial class MainPage
                 _sending.Value = false;
                 if (error is RoomSessionExpired) { ExitWith("会话已经过期，请重新加入。草稿已保留。"); return; }
                 _notice.Value = error is RoomException ? error.Message : "发送未确认，草稿已保留。请检查连接后再试。";
+            });
+        }
+    }
+
+    async Task AttachAsync()
+    {
+        if (_uploading.Peek() || _mode.Peek() == 0) return;
+        var provider = Root?.Platform?.Files;
+        if (provider is null || !provider.IsSupported) { _notice.Value = "当前平台不支持选择文件。"; return; }
+        var lifetime = _lifetime?.Token ?? default;
+        PickerResult<IReadOnlyList<StorageFile>> picked;
+        try { picked = await provider.PickFilesAsync(new FilePickerOptions { Title = "选择要分享的文件", AllowMultiple = false }, lifetime).ConfigureAwait(false); }
+        catch (Exception error) when (error is OperationCanceledException or IOException) { return; }
+        if (!picked.IsOk || picked.Value is null || picked.Value.Count == 0) return;
+        var file = picked.Value[0];
+        byte[] data;
+        try
+        {
+            await using var stream = await file.OpenReadAsync().ConfigureAwait(false);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, lifetime).ConfigureAwait(false)) > 0)
+            {
+                if (buffer.Length + read > RoomHost.MaxFileBytes) { OnUI(() => { if (IsMounted) _notice.Value = "单个附件最大 1.2 MB。"; }); return; }
+                buffer.Write(chunk, 0, read);
+            }
+            data = buffer.ToArray();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or OperationCanceledException) { OnUI(() => { if (IsMounted) _notice.Value = "读取文件失败，请重试。"; }); return; }
+        if (data.Length == 0) { OnUI(() => { if (IsMounted) _notice.Value = "不能发送空文件。"; }); return; }
+        var name = file.Name;
+        var mime = GuessMime(name);
+        var caption = _draft.Peek().Trim();
+        var ch = _channel.Peek();
+        if (_demo.Peek())
+        {
+            OnUI(() =>
+            {
+                if (!IsMounted || !_demo.Peek()) return;
+                var view = _snapshot.Peek();
+                var id = "f" + Guid.NewGuid().ToString("N")[..10];
+                var att = new Attachment(id, name, data.Length, mime);
+                var msg = new Message(view.Messages.Select(m => m.Id).DefaultIfEmpty().Max() + 1, ch, _me.Peek()!, caption, DateTimeOffset.Now, att);
+                var info = new SharedFile(id, name, data.Length, mime, ch, _me.Peek()!, msg.Time, msg.Id);
+                _demoFiles[id] = (name, mime, data);
+                Reactive.Batch(() =>
+                {
+                    _snapshot.Value = view with { Revision = view.Revision + 1, Messages = [.. view.Messages, msg], Files = [.. (view.Files ?? []), info] };
+                    _draft.Value = "";
+                    _emojiOpen.Value = false;
+                    _notice.Value = "已添加到演示文件库。";
+                    _rightTab.Value = "files";
+                });
+                FollowBottom();
+            });
+            return;
+        }
+        var client = _client;
+        if (client is null) return;
+        if (!_healthy.Peek()) { _notice.Value = "尚未恢复连接，无法发送附件。"; return; }
+        var generation = _generation;
+        _uploading.Value = true;
+        _notice.Value = "";
+        try
+        {
+            var sent = await client.SendFileAsync(ch, name, mime, data, caption, lifetime).ConfigureAwait(false);
+            OnUI(() =>
+            {
+                if (_generation != generation || !IsMounted) return;
+                _uploading.Value = false;
+                if (_draft.Peek().Trim() == caption) _draft.Value = "";
+                var current = _snapshot.Peek();
+                if (!current.Messages.Any(m => m.Id == sent.Id) && sent.File is { } att)
+                {
+                    var info = new SharedFile(att.Id, att.Name, att.Size, att.Mime, ch, sent.Sender, sent.Time, sent.Id);
+                    Apply(current with { Revision = current.Revision + 1, Messages = [.. current.Messages, sent], Files = [.. (current.Files ?? []), info] });
+                }
+                if (_channel.Peek() == ch) FollowBottom();
+                _notice.Value = "附件已发布到文件库。";
+            });
+        }
+        catch (Exception error)
+        {
+            OnUI(() =>
+            {
+                if (_generation != generation || !IsMounted) return;
+                _uploading.Value = false;
+                _notice.Value = error is RoomSessionExpired ? "会话已经过期，请重新加入。" : error is RoomException ? error.Message : "附件发送失败，请检查连接后重试。";
+            });
+        }
+    }
+
+    void SaveFile(SharedFile file) => _ = SaveFileAsync(file);
+
+    async Task SaveFileAsync(SharedFile file)
+    {
+        if (_savingId.Peek().Length > 0) return;
+        var provider = Root?.Platform?.Files;
+        if (provider is null || !provider.IsSupported) { _notice.Value = "当前平台不支持保存文件。"; return; }
+        var lifetime = _lifetime?.Token ?? default;
+        _savingId.Value = file.Id;
+        try
+        {
+            byte[] data;
+            if (_demo.Peek())
+            {
+                if (!_demoFiles.TryGetValue(file.Id, out var stored)) { _notice.Value = "演示文件已不在缓存中。"; return; }
+                data = stored.Data;
+            }
+            else
+            {
+                var client = _client;
+                if (client is null) return;
+                data = await client.DownloadFileAsync(file.Id, lifetime).ConfigureAwait(false);
+            }
+            var pick = await provider.PickSaveFileAsync(new FilePickerOptions { Title = "保存文件", SuggestedFileName = file.Name }, lifetime).ConfigureAwait(false);
+            if (!pick.IsOk || pick.Value is null) return;
+            await using (var stream = await pick.Value.OpenWriteAsync().ConfigureAwait(false))
+                await stream.WriteAsync(data, lifetime).ConfigureAwait(false);
+            OnUI(() => { if (IsMounted) _notice.Value = $"已保存：{file.Name}"; });
+        }
+        catch (RoomSessionExpired) { OnUI(() => { if (IsMounted) _notice.Value = "会话已过期，请重新加入后再保存。"; }); }
+        catch (Exception error) { OnUI(() => { if (IsMounted) _notice.Value = error is RoomException ? error.Message : "保存失败，请重试。"; }); }
+        finally { OnUI(() => { if (IsMounted) _savingId.Value = ""; }); }
+    }
+
+    void Recall(Message message) => _ = RecallAsync(message);
+
+    async Task RecallAsync(Message message)
+    {
+        if (message.Recalled || message.Sender.Id != _me.Peek()?.Id) return;
+        if (_demo.Peek())
+        {
+            var view = _snapshot.Peek();
+            var updated = message with { Recalled = true, Text = "", File = null };
+            if (message.File is { } removed) _demoFiles.Remove(removed.Id);
+            Reactive.Batch(() =>
+            {
+                _snapshot.Value = view with
+                {
+                    Revision = view.Revision + 1,
+                    Messages = view.Messages.Select(m => m.Id == message.Id ? updated : m).ToArray(),
+                    Files = (view.Files ?? []).Where(f => f.MessageId != message.Id).ToArray()
+                };
+                _notice.Value = "已撤回一条消息。";
+            });
+            return;
+        }
+        var client = _client;
+        if (client is null) return;
+        var generation = _generation;
+        var lifetime = _lifetime?.Token ?? default;
+        try
+        {
+            var updated = await client.RecallAsync(message.Id, lifetime).ConfigureAwait(false);
+            OnUI(() =>
+            {
+                if (_generation != generation || !IsMounted) return;
+                var view = _snapshot.Peek();
+                Reactive.Batch(() =>
+                {
+                    _snapshot.Value = view with
+                    {
+                        Revision = view.Revision + 1,
+                        Messages = view.Messages.Select(m => m.Id == updated.Id ? updated : m).ToArray(),
+                        Files = (view.Files ?? []).Where(f => f.MessageId != updated.Id).ToArray()
+                    };
+                    _notice.Value = "已撤回一条消息。";
+                });
+            });
+        }
+        catch (Exception error)
+        {
+            OnUI(() => { if (_generation == generation && IsMounted) _notice.Value = error is RoomSessionExpired ? "会话已经过期，请重新加入。" : error is RoomException ? error.Message : "撤回失败，请稍后再试。"; });
+        }
+    }
+
+    async Task PublishNoticeAsync()
+    {
+        if (!CanPublish) { _notice.Value = "只有房主可以发布或修改公告。"; return; }
+        if (_announcing.Peek()) return;
+        var text = _announcementDraft.Peek().Trim();
+        if (text.Length > 500) { _notice.Value = "公告最多 500 个字符。"; return; }
+        if (_demo.Peek())
+        {
+            var me = _me.Peek()!;
+            var view = _snapshot.Peek();
+            var notice = text.Length == 0 ? null : new Announcement(text, me.Name, DateTimeOffset.Now);
+            Reactive.Batch(() =>
+            {
+                _snapshot.Value = view with { Revision = view.Revision + 1, Notice = notice };
+                _notice.Value = notice is null ? "公告已清除。" : "公告已发布。";
+            });
+            return;
+        }
+        var client = _client;
+        if (client is null) return;
+        var generation = _generation;
+        var lifetime = _lifetime?.Token ?? default;
+        _announcing.Value = true;
+        try
+        {
+            var result = await client.SetAnnouncementAsync(text, lifetime).ConfigureAwait(false);
+            OnUI(() =>
+            {
+                if (_generation != generation || !IsMounted) return;
+                _announcing.Value = false;
+                var view = _snapshot.Peek();
+                Reactive.Batch(() =>
+                {
+                    _snapshot.Value = view with { Revision = result.Revision, Notice = result.Notice };
+                    _notice.Value = result.Notice is null ? "公告已清除。" : "公告已发布。";
+                });
+            });
+        }
+        catch (Exception error)
+        {
+            OnUI(() =>
+            {
+                if (_generation != generation || !IsMounted) return;
+                _announcing.Value = false;
+                _notice.Value = error is RoomSessionExpired ? "会话已经过期，请重新加入。" : error is RoomException ? error.Message : "公告发布失败，请稍后再试。";
             });
         }
     }
@@ -277,13 +668,85 @@ public partial class MainPage
         updated[index] = id;
         _seen.Value = updated;
     }
-    int Unread(string channel) => channel == _channel.Value ? 0 : _snapshot.Value.Messages.Count(m => m.Channel == channel && m.Id > _seen.Value[ChannelNumber(channel)] && m.Sender.Id != _me.Value?.Id);
+    int Unread(string channel) => channel == _channel.Value ? 0 : _snapshot.Value.Messages.Count(m => m.Channel == channel && !m.Recalled && m.Id > _seen.Value[ChannelNumber(channel)] && m.Sender.Id != _me.Value?.Id);
     string MessageAlignment(Message item) => item.Sender.Id == _me.Value?.Id ? "mine" : "";
     string MessageTone(Message item) => item.Sender.Id == _me.Value?.Id ? "own-bubble" : "";
-    string MemberRole(Member member) => member.Id == _me.Value?.Id ? "你 · THIS DEVICE" : "同网成员";
+    bool CanRecall(Message item) => !item.Recalled && item.Sender.Id == _me.Value?.Id;
+    string RecallLabel(Message item) => item.Sender.Id == _me.Value?.Id ? "你撤回了一条消息" : $"{item.Sender.Name} 撤回了一条消息";
+    string MemberRole(Member member) => member.Id == _me.Value?.Id ? "你 · THIS DEVICE" : member.Id == _host?.OwnerId ? "房主" : "同网成员";
     static string Tone(int tone) => $"tone-{tone}";
     static string ChannelTone(string channel) => channel == "general" ? "tile-mint" : channel == "project" ? "tile-lilac" : "tile-butter";
     static string Initial(string name) => name.Length > 0 ? StringInfo.GetNextTextElement(name) : "?";
+    static string AvatarText(Member member) => member.Avatar.Length > 0 ? member.Avatar : Initial(member.Name);
+    static string AvatarClass(Member member) => member.Avatar.Length > 0 ? "avatar-emoji" : "avatar-letter";
+    static string ChannelName(string id) => RoomHost.Channels.FirstOrDefault(c => c.Id == id)?.Name ?? id;
+
+    public static string FormatSize(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1048576 ? $"{bytes / 1024.0:0.#} KB" : $"{bytes / 1048576.0:0.##} MB";
+
+    static string GuessMime(string name) => Path.GetExtension(name).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".gif" => "image/gif",
+        ".webp" => "image/webp",
+        ".svg" => "image/svg+xml",
+        ".txt" or ".md" or ".log" => "text/plain",
+        ".csv" => "text/csv",
+        ".json" => "application/json",
+        ".pdf" => "application/pdf",
+        ".zip" => "application/zip",
+        ".mp3" => "audio/mpeg",
+        ".mp4" => "video/mp4",
+        ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        _ => "application/octet-stream"
+    };
+
+    public static string FileExt(string name, string mime)
+    {
+        var ext = Path.GetExtension(name).TrimStart('.');
+        if (ext.Length is > 0 and <= 4) return ext.ToUpperInvariant();
+        return mime.StartsWith("image/") ? "IMG" : mime.StartsWith("audio/") ? "AUD" : mime.StartsWith("video/") ? "VID" : "FILE";
+    }
+
+    public static string FileTone(string mime) => mime.StartsWith("image/") ? "ft-pink" : mime.StartsWith("audio/") || mime.StartsWith("video/") ? "ft-gold" : mime.StartsWith("text/") || mime.Contains("pdf") || mime.Contains("word") || mime.Contains("sheet") ? "ft-blue" : "ft-mint";
+
+    public static List<FormatLine> FormatLines(string text)
+    {
+        var lines = new List<FormatLine>();
+        var lineIndex = 0;
+        foreach (var raw in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
+        {
+            var runs = new List<TextRun>();
+            var plain = new StringBuilder();
+            void Flush() { if (plain.Length > 0) { runs.Add(new TextRun(plain.ToString(), "plain", runs.Count)); plain.Clear(); } }
+            var i = 0;
+            while (i < raw.Length)
+            {
+                if (i + 1 < raw.Length && raw[i] == '*' && raw[i + 1] == '*')
+                {
+                    var end = raw.IndexOf("**", i + 2, StringComparison.Ordinal);
+                    if (end > i + 2) { Flush(); runs.Add(new TextRun(raw[(i + 2)..end], "bold", runs.Count)); i = end + 2; continue; }
+                }
+                if (raw[i] == '`')
+                {
+                    var end = raw.IndexOf('`', i + 1);
+                    if (end > i + 1) { Flush(); runs.Add(new TextRun(raw[(i + 1)..end], "code", runs.Count)); i = end + 1; continue; }
+                }
+                if (raw[i] == '*')
+                {
+                    var end = raw.IndexOf('*', i + 1);
+                    if (end > i + 1) { Flush(); runs.Add(new TextRun(raw[(i + 1)..end], "italic", runs.Count)); i = end + 1; continue; }
+                }
+                plain.Append(raw[i]);
+                i++;
+            }
+            Flush();
+            if (runs.Count == 0) runs.Add(new TextRun(" ", "plain", 0));
+            lines.Add(new FormatLine($"l{lineIndex++}", runs.ToArray()));
+        }
+        return lines;
+    }
 
     void NextAddress()
     {
@@ -325,6 +788,7 @@ public partial class MainPage
         var host = _host;
         _client = null;
         _host = null;
+        _demoFiles.Clear();
         Reactive.Batch(() =>
         {
             _mode.Value = 0;
@@ -334,6 +798,14 @@ public partial class MainPage
             _busy.Value = false;
             _sending.Value = false;
             _copied.Value = false;
+            _uploading.Value = false;
+            _announcing.Value = false;
+            _savingId.Value = "";
+            _emojiOpen.Value = false;
+            _avatarOpen.Value = false;
+            _rightTab.Value = "notice";
+            _announcementDraft.Value = "";
+            _avatarTone.Value = -1;
             _notice.Value = reason;
             _snapshot.Value = Empty;
             _seen.Value = [0, 0, 0];
@@ -358,19 +830,33 @@ public partial class MainPage
     static readonly DateTimeOffset DemoTime = new(2026, 12, 23, 10, 42, 0, TimeSpan.FromHours(8));
     void ShowDemo()
     {
-        var lin = new Member("demo-lin", "林间", 0);
-        var you = new Member("demo-you", "顾北", 1);
-        var qiao = new Member("demo-qiao", "小乔", 2);
-        var bo = new Member("demo-bo", "阿泊", 3);
+        var lin = new Member("demo-lin", "林间", 0, "🦊");
+        var you = new Member("demo-you", "顾北", 1, "🐼");
+        var qiao = new Member("demo-qiao", "小乔", 2, "🐰");
+        var bo = new Member("demo-bo", "阿泊", 3, "🦉");
+        var checklist = Encoding.UTF8.GetBytes("交互走查清单\n1. 入口按钮按压反馈\n2. 频道切换过渡\n3. 消息撤回确认\n4. 文件保存流程\n");
+        var minutes = Encoding.UTF8.GetBytes("# 周会纪要\n\n- 本周完成局域网联调\n- 文件库与公告面板进入测试\n- 周五前整理发布清单\n");
+        var map = Encoding.UTF8.GetBytes("场地平面图（文字版）\n二楼工作室：靠窗长桌 6 人\n茶水间：咖啡机旁\n");
+        _demoFiles["demo-f1"] = ("交互走查清单.txt", "text/plain", checklist);
+        _demoFiles["demo-f2"] = ("周会纪要.md", "text/plain", minutes);
+        _demoFiles["demo-f3"] = ("场地平面图.txt", "text/plain", map);
+        var notice = new Announcement("今晚 8 点在二楼工作室同步本周进度，记得带上你的演示稿。", "林间", DemoTime.AddMinutes(-12));
+        var files = new[]
+        {
+            new SharedFile("demo-f1", "交互走查清单.txt", checklist.Length, "text/plain", "project", bo, DemoTime.AddMinutes(-3), 4),
+            new SharedFile("demo-f2", "周会纪要.md", minutes.Length, "text/plain", "project", qiao, DemoTime.AddMinutes(-1), 6),
+            new SharedFile("demo-f3", "场地平面图.txt", map.Length, "text/plain", "random", lin, DemoTime.AddDays(-1), 0)
+        };
         var demo = new Snapshot(1, [lin, you, qiao, bo], [
+            new(0, "random", lin, "昨天的场地平面图，方便大家找路。", DemoTime.AddDays(-1), new Attachment("demo-f3", "场地平面图.txt", map.Length, "text/plain")),
             new(1, "general", lin, "大家好，二楼工作室的局域网房间开好了。", DemoTime.AddMinutes(-7)),
             new(2, "general", qiao, "收到！不用再切账号，方便多了。", DemoTime.AddMinutes(-6)),
-            new(3, "general", you, "我也进来了。等会儿在 #项目协作 同步一下进度。", DemoTime.AddMinutes(-4)),
-            new(4, "project", bo, "我刚把第一版交互过了一遍，随时可以开聊。", DemoTime.AddMinutes(-3)),
+            new(3, "general", you, "我也进来了。等会儿在 **项目协作** 同步一下进度。", DemoTime.AddMinutes(-4)),
+            new(4, "project", bo, "我刚把第一版交互过了一遍，附件是 `走查清单`。", DemoTime.AddMinutes(-3), new Attachment("demo-f1", "交互走查清单.txt", checklist.Length, "text/plain")),
             new(5, "general", bo, "好，我先把今天的讨论提纲准备好。", DemoTime.AddMinutes(-1)),
-            new(6, "project", qiao, "我在项目频道等大家。", DemoTime),
+            new(6, "project", qiao, "我把上午的 *会议纪要* 整理好了，已放进文件库。", DemoTime, new Attachment("demo-f2", "周会纪要.md", minutes.Length, "text/plain")),
             new(7, "random", lin, "茶水间多了一罐咖啡豆，欢迎来喝。", DemoTime)
-        ]);
+        ], notice, files);
         Reactive.Batch(() =>
         {
             _demo.Value = true;
@@ -380,6 +866,13 @@ public partial class MainPage
             _snapshot.Value = demo;
             _seen.Value = [5, 0, 0];
             _me.Value = you;
+            _avatar.Value = you.Avatar;
+            _avatarTone.Value = you.Tone;
+            _announcementDraft.Value = notice.Text;
+            _rightTab.Value = "notice";
+            _emojiOpen.Value = false;
+            _avatarOpen.Value = false;
+            _copied.Value = false;
         });
     }
 }
