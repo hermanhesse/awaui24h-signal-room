@@ -36,10 +36,16 @@ public partial class MainPage
     readonly State<string> _searchText = new(""), _typingText = new(""), _replyQuote = new("");
     readonly State<long?> _replyTo = new((long?)null);
     readonly State<int> _newBelow = new(0);
+    readonly State<string> _tableSource = new("members");
+    readonly State<string> _tableQuery = new("");
+    readonly State<string> _tableSort = new("default");
+    readonly State<bool> _tableAsc = new(false), _tableCopied = new(false);
+    readonly State<int> _tablePage = new(0), _tablePageSize = new(5), _tableCols = new(15);
     readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
     DateTimeOffset _lastTypingSent = DateTimeOffset.MinValue;
     readonly Dictionary<string, (string Name, string Mime, byte[] Data)> _demoFiles = new(StringComparer.Ordinal);
     readonly ScrollController _scroller = new();
+    readonly ScrollController _panelScroller = new();
     RoomHost? _host;
     RoomClient? _client;
     CancellationTokenSource? _poll, _lifetime;
@@ -54,6 +60,16 @@ public partial class MainPage
     public sealed record TextRun(string Text, string Style, int Key = 0);
     public sealed record FormatLine(string Key, TextRun[] Runs);
     public sealed record MessageRow(Message Message, bool Grouped, bool Searching);
+    public sealed record TrendPoint(string Key, string Label, int Count, int Height);
+    public sealed record ChartSlice(string Key, string Label, int Count, int Percent, string Color);
+    public sealed record ChannelBar(string Key, string Label, int Count, int Height, string Tone);
+    public sealed record HourBar(string Key, int Count, int Height, bool Peak);
+    public sealed record TableColumn(int Index, string Key, string Label, string Class, bool Locked = false);
+    public sealed record TableCell(int Index, string Key, string Text, string Class);
+    public sealed record TableRow(string Key, TableCell[] Cells);
+    sealed record TableMessageItem(long Id, DateTimeOffset Time, string Sender, string Channel, string Preview, string Search);
+    sealed record TableMemberItem(string Id, string Name, string Role, int Count, int Chars, int Share, string Search);
+    sealed record TableFileItem(string Id, string Name, long Size, DateTimeOffset Time, string Sender, string Channel, string SizeText, string Search);
 
     Channel CurrentChannel => RoomHost.Channels.First(c => c.Id == _channel.Value);
     Message[] VisibleMessages => _snapshot.Value.Messages.Where(m => m.Channel == _channel.Value).ToArray();
@@ -97,7 +113,7 @@ public partial class MainPage
     string AddressLabel => $"切换地址 · {Array.IndexOf(_addresses.Value, _invite.Value) + 1}/{_addresses.Value.Length}";
     string MyAvatar => _me.Value is { } me ? me.Avatar : _avatar.Value;
     int MyTone => _me.Value is { } me ? me.Tone : (_avatarTone.Value >= 0 ? _avatarTone.Value : 0);
-    string RightTabTitle => _rightTab.Value switch { "notice" => "公告栏", "files" => "文件库", "timeline" => "发布时间线", "stats" => "话痨统计", _ => "在线成员" };
+    string RightTabTitle => _rightTab.Value switch { "notice" => "公告栏", "files" => "文件库", "timeline" => "发布时间线", "stats" => "话痨统计", "charts" => "数据图表", "tables" => "表格面板", _ => "在线成员" };
     string LayoutLabel => _layout.Value == "mobile" ? "手机" : _layout.Value == "compact" ? "紧凑" : "宽屏";
     int TotalUnread => RoomHost.Channels.Sum(c => Unread(c.Id));
 
@@ -125,6 +141,195 @@ public partial class MainPage
 
     public TimelineGroup[] TimelineGroups() => Files.GroupBy(f => f.Time.ToLocalTime().ToString("yyyy.MM.dd", CultureInfo.InvariantCulture))
         .Select(g => new TimelineGroup(g.Key, g.OrderByDescending(f => f.Time).ToArray())).ToArray();
+
+    DateTimeOffset ClockNow => _demo.Value ? DemoTime : DateTimeOffset.Now;
+    int ReplyCount => _snapshot.Value.Messages.Count(m => !m.Recalled && m.ReplyTo is not null);
+
+    public TrendPoint[] TrendPoints()
+    {
+        var today = ClockNow.ToLocalTime().Date;
+        var messages = _snapshot.Value.Messages.Where(m => !m.Recalled).ToArray();
+        var days = Enumerable.Range(0, 5).Select(i => today.AddDays(i - 4)).ToArray();
+        var counts = days.Select(d => messages.Count(m => m.Time.ToLocalTime().Date == d)).ToArray();
+        var max = Math.Max(1, counts.Max());
+        return days.Select((d, i) => new TrendPoint("d" + i, i == 4 ? "今天" : d.ToString("MM.dd", CultureInfo.InvariantCulture), counts[i], Math.Max(3, counts[i] * 52 / max))).ToArray();
+    }
+
+    public ChartSlice[] MemberSlices()
+    {
+        var stats = ChatterStats().Where(s => s.Count > 0).ToArray();
+        var total = stats.Sum(s => s.Count);
+        if (total == 0) return [];
+        string[] colors = ["#4a7aff", "#ff6ca5", "#ffc94d", "#34d399", "#8b7cf6", "#ff8a4c"];
+        var slices = new List<ChartSlice>();
+        var used = 0;
+        for (var i = 0; i < stats.Length; i++)
+        {
+            var percent = i == stats.Length - 1 ? 100 - used : stats[i].Count * 100 / total;
+            used += percent;
+            slices.Add(new ChartSlice(stats[i].Member.Id, stats[i].Member.Name, stats[i].Count, percent, colors[i % colors.Length]));
+        }
+        return slices.ToArray();
+    }
+
+    public string DonutGradient()
+    {
+        var slices = MemberSlices();
+        if (slices.Length == 0) return "conic-gradient(rgba(120,135,180,0.2) 0% 100%)";
+        var sb = new StringBuilder("conic-gradient(");
+        var start = 0;
+        for (var i = 0; i < slices.Length; i++)
+        {
+            var end = i == slices.Length - 1 ? 100 : start + slices[i].Percent;
+            if (i > 0) sb.Append(", ");
+            sb.Append(slices[i].Color).Append(' ').Append(start).Append("% ").Append(end).Append('%');
+            start = end;
+        }
+        return sb.Append(')').ToString();
+    }
+
+    public ChannelBar[] ChannelBars()
+    {
+        var stats = ChannelStats();
+        var max = Math.Max(1, stats.Select(s => s.Count).DefaultIfEmpty(1).Max());
+        return stats.Select(s => new ChannelBar(s.Channel.Id, s.Channel.Name, s.Count, Math.Max(4, s.Count * 46 / max), ChannelTone(s.Channel.Id))).ToArray();
+    }
+
+    public HourBar[] HourBars()
+    {
+        var counts = new int[24];
+        foreach (var m in _snapshot.Value.Messages.Where(m => !m.Recalled)) counts[m.Time.ToLocalTime().Hour]++;
+        var max = Math.Max(1, counts.Max());
+        var peak = Array.IndexOf(counts, counts.Max());
+        return Enumerable.Range(0, 24).Select(h => new HourBar("h" + h, counts[h], counts[h] > 0 ? Math.Max(3, counts[h] * 26 / max) : 2, counts[h] > 0 && h == peak)).ToArray();
+    }
+
+    string PeakHourLabel
+    {
+        get
+        {
+            var top = HourBars().OrderByDescending(b => b.Count).FirstOrDefault();
+            return top is { Count: > 0 } ? $"最活跃 {top.Key[1..].PadLeft(2, '0')}:00 · {top.Count} 条" : "暂无消息";
+        }
+    }
+
+    public TableColumn[] TableColumns() => _tableSource.Value switch
+    {
+        "messages" => [
+            new(0, "time", "时间", "tc-time"),
+            new(1, "sender", "成员", "tc-sender"),
+            new(2, "text", "内容", "tc-fill", true),
+            new(3, "channel", "频道", "tc-chan")
+        ],
+        "files" => [
+            new(0, "name", "文件", "tc-fill", true),
+            new(1, "size", "大小", "tc-size"),
+            new(2, "sender", "成员", "tc-sender"),
+            new(3, "channel", "频道", "tc-chan")
+        ],
+        _ => [
+            new(0, "name", "成员", "tc-fill", true),
+            new(1, "count", "消息", "tc-num"),
+            new(2, "chars", "字符", "tc-num"),
+            new(3, "share", "占比", "tc-num")
+        ]
+    };
+
+    bool ColVisible(int index) => (_tableCols.Value & (1 << index)) != 0;
+    public TableColumn[] VisibleColumns() => TableColumns().Where(c => ColVisible(c.Index)).ToArray();
+    string TableHeaderLabel(TableColumn col) => _tableSort.Value == col.Key ? col.Label + (_tableAsc.Value ? " ▲" : " ▼") : col.Label;
+    string TableSourceLabel => _tableSource.Value == "messages" ? "消息记录" : _tableSource.Value == "files" ? "文件清单" : "成员统计";
+    string TableSortLabel => _tableSort.Value == "default" ? "默认排序" : $"按{TableColumns().FirstOrDefault(c => c.Key == _tableSort.Value)?.Label ?? "列"} {(_tableAsc.Value ? "↑" : "↓")}";
+    int TableTotal => AllTableRows().Length;
+    int TablePageCount => Math.Max(1, (TableTotal + _tablePageSize.Value - 1) / _tablePageSize.Value);
+    int TablePageIndex => Math.Clamp(_tablePage.Value, 0, TablePageCount - 1);
+
+    public TableRow[] AllTableRows()
+    {
+        var query = _tableQuery.Value.Trim();
+        var needle = query.ToLowerInvariant();
+        var asc = _tableAsc.Value;
+        var sort = _tableSort.Value;
+        if (_tableSource.Value == "messages")
+        {
+            var items = _snapshot.Value.Messages.Select(m =>
+            {
+                var body = m.Recalled ? "（已撤回）" : m.File is { } f
+                    ? (m.Text.Trim().Length > 0 ? StripFormat(m.Text).Replace("\n", " ").Trim() + " [文件] " + f.Name : "[文件] " + f.Name)
+                    : StripFormat(m.Text).Replace("\n", " ").Trim();
+                var preview = body.Length > 26 ? body[..26] + "…" : body;
+                var sender = m.Sender.Name;
+                var channel = ChannelName(m.Channel);
+                return new TableMessageItem(m.Id, m.Time, sender, channel, preview, (sender + " " + body + " " + channel).ToLowerInvariant());
+            }).Where(x => needle.Length == 0 || x.Search.Contains(needle));
+            items = sort switch
+            {
+                "time" => asc ? items.OrderBy(x => x.Time) : items.OrderByDescending(x => x.Time),
+                "sender" => asc ? items.OrderBy(x => x.Sender, StringComparer.Ordinal) : items.OrderByDescending(x => x.Sender, StringComparer.Ordinal),
+                "channel" => asc ? items.OrderBy(x => x.Channel, StringComparer.Ordinal) : items.OrderByDescending(x => x.Channel, StringComparer.Ordinal),
+                "text" => asc ? items.OrderBy(x => x.Preview, StringComparer.Ordinal) : items.OrderByDescending(x => x.Preview, StringComparer.Ordinal),
+                _ => items.OrderByDescending(x => x.Time)
+            };
+            return items.Select(x => new TableRow("m" + x.Id, new TableCell[] {
+                new(0, "time", x.Time.ToLocalTime().ToString("dd HH:mm", CultureInfo.InvariantCulture), "tc-time"),
+                new(1, "sender", x.Sender, "tc-sender"),
+                new(2, "text", x.Preview, "tc-fill"),
+                new(3, "channel", x.Channel, "tc-chan")
+            }.Where(c => ColVisible(c.Index)).ToArray())).ToArray();
+        }
+        if (_tableSource.Value == "files")
+        {
+            var items = Files.Select(f =>
+            {
+                var sender = f.Sender.Name;
+                var channel = ChannelName(f.Channel);
+                return new TableFileItem(f.Id, f.Name, f.Size, f.Time, sender, channel, FormatSize(f.Size), (f.Name + " " + sender + " " + channel).ToLowerInvariant());
+            }).Where(x => needle.Length == 0 || x.Search.Contains(needle));
+            items = sort switch
+            {
+                "name" => asc ? items.OrderBy(x => x.Name, StringComparer.Ordinal) : items.OrderByDescending(x => x.Name, StringComparer.Ordinal),
+                "size" => asc ? items.OrderBy(x => x.Size) : items.OrderByDescending(x => x.Size),
+                "sender" => asc ? items.OrderBy(x => x.Sender, StringComparer.Ordinal) : items.OrderByDescending(x => x.Sender, StringComparer.Ordinal),
+                "channel" => asc ? items.OrderBy(x => x.Channel, StringComparer.Ordinal) : items.OrderByDescending(x => x.Channel, StringComparer.Ordinal),
+                _ => items.OrderByDescending(x => x.Time)
+            };
+            return items.Select(x => new TableRow("f" + x.Id, new TableCell[] {
+                new(0, "name", x.Name, "tc-fill"),
+                new(1, "size", x.SizeText, "tc-size"),
+                new(2, "sender", x.Sender, "tc-sender"),
+                new(3, "channel", x.Channel, "tc-chan")
+            }.Where(c => ColVisible(c.Index)).ToArray())).ToArray();
+        }
+        var messages = _snapshot.Value.Messages.Where(m => !m.Recalled).ToArray();
+        var total = Math.Max(1, messages.Length);
+        var members = _snapshot.Value.Members.Select(m =>
+        {
+            var count = messages.Count(x => x.Sender.Id == m.Id);
+            var chars = messages.Where(x => x.Sender.Id == m.Id).Sum(x => x.Text.Length);
+            var role = MemberRole(m);
+            return new TableMemberItem(m.Id, m.Name, role, count, chars, count * 100 / total, (m.Name + " " + role).ToLowerInvariant());
+        }).Where(x => needle.Length == 0 || x.Search.Contains(needle));
+        members = sort switch
+        {
+            "name" => asc ? members.OrderBy(x => x.Name, StringComparer.Ordinal) : members.OrderByDescending(x => x.Name, StringComparer.Ordinal),
+            "chars" => asc ? members.OrderBy(x => x.Chars) : members.OrderByDescending(x => x.Chars),
+            "count" or "share" => asc ? members.OrderBy(x => x.Count) : members.OrderByDescending(x => x.Count),
+            _ => members.OrderByDescending(x => x.Count).ThenBy(x => x.Name, StringComparer.Ordinal)
+        };
+        return members.Select(x => new TableRow("u" + x.Id, new TableCell[] {
+            new(0, "name", x.Name, "tc-fill"),
+            new(1, "count", x.Count.ToString(CultureInfo.InvariantCulture), "tc-num"),
+            new(2, "chars", x.Chars.ToString(CultureInfo.InvariantCulture), "tc-num"),
+            new(3, "share", x.Share + "%", "tc-num")
+        }.Where(c => ColVisible(c.Index)).ToArray())).ToArray();
+    }
+
+    public TableRow[] TablePageRows()
+    {
+        var rows = AllTableRows();
+        var page = Math.Clamp(_tablePage.Value, 0, Math.Max(1, (rows.Length + _tablePageSize.Value - 1) / _tablePageSize.Value) - 1);
+        return rows.Skip(page * _tablePageSize.Value).Take(_tablePageSize.Value).ToArray();
+    }
 
     protected override void OnMount()
     {
@@ -242,6 +447,7 @@ public partial class MainPage
     {
         if (_layout.Peek() == "compact" && _rightOpen.Peek() && _rightTab.Peek() == tab) { _rightOpen.Value = false; return; }
         _rightTab.Value = tab;
+        Root?.RequestAfterLayout(() => { if (IsMounted) _panelScroller.JumpTo(0, 0); });
         if (_layout.Peek() == "compact") _rightOpen.Value = true;
         else if (_layout.Peek() == "mobile") { _avatarOpen.Value = false; _emojiOpen.Value = false; _mobilePage.Value = "panel"; }
     }
@@ -249,8 +455,69 @@ public partial class MainPage
     void ShowFiles() => OpenTab("files");
     void ShowTimeline() => OpenTab("timeline");
     void ShowStats() => OpenTab("stats");
+    void ShowCharts() => OpenTab("charts");
+    void ShowTables() => OpenTab("tables");
     void ShowMembers() => OpenTab("members");
     void CloseRight() => _rightOpen.Value = false;
+
+    void PickTableSource(int index)
+    {
+        var next = index == 1 ? "messages" : index == 2 ? "files" : "members";
+        if (_tableSource.Peek() == next) return;
+        _tableSource.Value = next;
+        _tableQuery.Value = "";
+        _tableSort.Value = "default";
+        _tableAsc.Value = false;
+        _tablePage.Value = 0;
+        _tableCols.Value = 15;
+        _tableCopied.Value = false;
+    }
+    void OnTableQueryChange(InputEvent _) => _tablePage.Value = 0;
+    void SortTable(int index)
+    {
+        var col = TableColumns().FirstOrDefault(c => c.Index == index);
+        if (col is null) return;
+        if (_tableSort.Peek() == col.Key) _tableAsc.Value = !_tableAsc.Peek();
+        else
+        {
+            _tableSort.Value = col.Key;
+            _tableAsc.Value = col.Key is "name" or "sender" or "channel" or "text";
+        }
+        _tablePage.Value = 0;
+    }
+    static string ColChipTitle(TableColumn col) => col.Locked ? "固定显示" : "显示或隐藏列";
+    void ToggleCol(int index)
+    {
+        var col = TableColumns().FirstOrDefault(c => c.Index == index);
+        if (col is null) return;
+        if (col.Locked) { _notice.Value = "固定列用于展示主要内容，不能隐藏。"; return; }
+        _tableCols.Value ^= 1 << index;
+    }
+    void TablePrev() => _tablePage.Value = Math.Max(0, TablePageIndex - 1);
+    void TableNext() => _tablePage.Value = Math.Min(TablePageCount - 1, TablePageIndex + 1);
+    void CyclePageSize() { _tablePageSize.Value = _tablePageSize.Peek() == 5 ? 10 : 5; _tablePage.Value = 0; }
+    void ExportTable() => _ = ExportTableAsync();
+    async Task ExportTableAsync()
+    {
+        var cols = TableColumns().Where(c => ColVisible(c.Index)).ToArray();
+        var rows = AllTableRows();
+        var sb = new StringBuilder();
+        sb.AppendLine(string.Join(",", cols.Select(c => Csv(c.Label))));
+        foreach (var row in rows)
+            sb.AppendLine(string.Join(",", row.Cells.Where(c => ColVisible(c.Index)).Select(c => Csv(c.Text))));
+        try
+        {
+            var clipboard = Root?.Platform?.Clipboard;
+            if (clipboard is not null && clipboard.IsSupported)
+            {
+                await clipboard.SetTextAsync(sb.ToString()).ConfigureAwait(false);
+                OnUI(() => { _tableCopied.Value = true; _notice.Value = $"已复制 CSV（{rows.Length} 行 · {cols.Length} 列）。"; });
+            }
+            else OnUI(() => _notice.Value = "当前平台不支持剪贴板。");
+        }
+        catch { OnUI(() => _notice.Value = "导出失败，请重试。"); }
+    }
+    static string Csv(string value) => "\"" + value.Replace("\"", "\"\"") + "\"";
 
     void UseDesktop() => SetLayout("desktop");
     void UseCompact() => SetLayout("compact");
@@ -322,6 +589,20 @@ public partial class MainPage
         if ((e.Modifiers & KeyModifiers.Control) == 0 || e.DeltaY == 0) return;
         ZoomBy(e.DeltaY < 0 ? 10 : -10);
     }
+
+    void OnPanelWheel(WheelEvent e)
+    {
+        if ((e.Modifiers & KeyModifiers.Control) != 0)
+        {
+            if (e.DeltaY != 0) ZoomBy(e.DeltaY < 0 ? 10 : -10);
+            return;
+        }
+        if (e.DeltaY == 0) return;
+        var next = Math.Clamp(_panelScroller.OffsetY - e.DeltaY, 0, Math.Max(0, _panelScroller.MaxOffset.Y));
+        Root?.RequestAfterLayout(() => { if (IsMounted) _panelScroller.JumpTo(0, next); });
+    }
+
+    void OnPanelScroll(ScrollEvent e) { }
 
     void ToggleAvatar()
     {
@@ -1036,6 +1317,14 @@ public partial class MainPage
             CancelReply();
             _rightTab.Value = "notice";
             _rightOpen.Value = false;
+            _tableSource.Value = "members";
+            _tableQuery.Value = "";
+            _tableSort.Value = "default";
+            _tableAsc.Value = false;
+            _tablePage.Value = 0;
+            _tablePageSize.Value = 5;
+            _tableCols.Value = 15;
+            _tableCopied.Value = false;
             _channel.Value = "general";
             if (_layout.Peek() == "mobile") _mobilePage.Value = "chat";
             _announcementDraft.Value = "";

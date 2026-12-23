@@ -56,6 +56,8 @@
                     <AwAUI.UI.Button id="rail-files" class="rail-btn @(_mode.Value != 0 && _rightTab.Value == "files" ? "rail-on" : "")" @onclick="ShowFiles" title="文件库"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg></AwAUI.UI.Button>
                     <AwAUI.UI.Button id="rail-timeline" class="rail-btn @(_mode.Value != 0 && _rightTab.Value == "timeline" ? "rail-on" : "")" @onclick="ShowTimeline" title="发布时间线"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg></AwAUI.UI.Button>
                     <AwAUI.UI.Button id="rail-stats" class="rail-btn @(_mode.Value != 0 && _rightTab.Value == "stats" ? "rail-on" : "")" @onclick="ShowStats" title="话痨统计"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M5 19V11M12 19V5M19 19v-8"/></svg></AwAUI.UI.Button>
+                    <AwAUI.UI.Button id="rail-charts" class="rail-btn @(_mode.Value != 0 && _rightTab.Value == "charts" ? "rail-on" : "")" @onclick="ShowCharts" title="数据图表"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19h16"/><path d="M7 16v-5M12 16V6M17 16v-8"/></svg></AwAUI.UI.Button>
+                    <AwAUI.UI.Button id="rail-tables" class="rail-btn @(_mode.Value != 0 && _rightTab.Value == "tables" ? "rail-on" : "")" @onclick="ShowTables" title="表格面板"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15"/></svg></AwAUI.UI.Button>
                     <div class="rail-fill"></div>
                     <AwAUI.UI.Button id="rail-avatar" class="rail-btn @(_avatarOpen.Value ? "rail-on" : "")" @onclick="ToggleAvatar" title="编辑头像"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-3.5 3.7-5 7-5s6 1.5 7 5"/></svg></AwAUI.UI.Button>
                 </div>
@@ -380,9 +382,13 @@
                         <AwAUI.UI.Button id="tab-files" class="rtab @(_rightTab.Value == "files" ? "on" : "")" @onclick="ShowFiles">文件</AwAUI.UI.Button>
                         <AwAUI.UI.Button id="tab-timeline" class="rtab @(_rightTab.Value == "timeline" ? "on" : "")" @onclick="ShowTimeline">时间线</AwAUI.UI.Button>
                         <AwAUI.UI.Button id="tab-stats" class="rtab @(_rightTab.Value == "stats" ? "on" : "")" @onclick="ShowStats">话痨</AwAUI.UI.Button>
-                        <AwAUI.UI.Button id="tab-members" class="rtab @(_rightTab.Value == "members" ? "on" : "")" @onclick="ShowMembers">成员</AwAUI.UI.Button>
                     </div>
-                    <div class="panel-scroll">
+                    <div class="rtabs rtabs-sub">
+                        <AwAUI.UI.Button id="tab-members" class="rtab @(_rightTab.Value == "members" ? "on" : "")" @onclick="ShowMembers">成员</AwAUI.UI.Button>
+                        <AwAUI.UI.Button id="tab-charts" class="rtab @(_rightTab.Value == "charts" ? "on" : "")" @onclick="ShowCharts">图表</AwAUI.UI.Button>
+                        <AwAUI.UI.Button id="tab-tables" class="rtab @(_rightTab.Value == "tables" ? "on" : "")" @onclick="ShowTables">表格</AwAUI.UI.Button>
+                    </div>
+                    <Div Class="panel-scroll" ScrollController="@_panelScroller" @onwheel="OnPanelWheel" @onscroll="OnPanelScroll">
                         @if (_rightTab.Value == "notice")
                         {
                             @if (Notice is { } notice)
@@ -492,6 +498,124 @@
                                 </div>
                             }
                         }
+                        else if (_rightTab.Value == "charts")
+                        {
+                            <div class="chart-kpis">
+                                <div class="chart-kpi"><text class="chart-kpi-v">@TotalMessages</text><text class="chart-kpi-l">消息</text></div>
+                                <div class="chart-kpi"><text class="chart-kpi-v">@Files.Length</text><text class="chart-kpi-l">文件</text></div>
+                                <div class="chart-kpi"><text class="chart-kpi-v">@OnlineCount</text><text class="chart-kpi-l">成员</text></div>
+                                <div class="chart-kpi"><text class="chart-kpi-v">@ReplyCount</text><text class="chart-kpi-l">引用</text></div>
+                            </div>
+                            @if (TotalMessages == 0)
+                            {
+                                <div class="panel-empty"><text class="empty-title">还没有可绘制的数据</text><text class="small">发几条消息或分享文件后，这里会出现趋势与分布图表。</text></div>
+                            }
+                            else
+                            {
+                                <div class="chart-card">
+                                    <div class="chart-head"><text class="caps">消息趋势</text><text class="chart-sub">最近 5 天</text></div>
+                                    <div class="trend-row">
+                                        @foreach (var point in TrendPoints())
+                                        {
+                                            <div @key="point.Key" class="trend-col">
+                                                <text class="trend-val">@point.Count</text>
+                                                <div class="trend-wrap"><div class="trend-bar @(point.Count > 0 ? "trend-bar-on" : "")" style="height:@(point.Height)px"></div></div>
+                                                <text class="trend-label">@point.Label</text>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="chart-card">
+                                    <div class="chart-head"><text class="caps">成员发言占比</text><text class="chart-sub">@MemberSlices().Length 人发言</text></div>
+                                    <div class="donut-row">
+                                        <div class="donut" style="background-image:@(DonutGradient())"><div class="donut-hole"><text class="donut-total">@TotalMessages</text><text class="donut-cap">消息</text></div></div>
+                                        <div class="donut-legend">
+                                            @foreach (var slice in MemberSlices())
+                                            {
+                                                <div @key="slice.Key" class="legend-row">
+                                                    <div class="legend-dot" style="background-color:@(slice.Color)"></div>
+                                                    <text class="legend-name">@slice.Label</text>
+                                                    <text class="legend-pct">@slice.Percent%</text>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="chart-card">
+                                    <div class="chart-head"><text class="caps">频道分布</text><text class="chart-sub">按消息数</text></div>
+                                    <div class="trend-row">
+                                        @foreach (var bar in ChannelBars())
+                                        {
+                                            <div @key="bar.Key" class="trend-col">
+                                                <text class="trend-val">@bar.Count</text>
+                                                <div class="trend-wrap"><div class="trend-bar chan-bar @bar.Tone" style="height:@(bar.Height)px"></div></div>
+                                                <text class="trend-label">@bar.Label</text>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="chart-card">
+                                    <div class="chart-head"><text class="caps">活跃时段</text><text class="chart-sub">@PeakHourLabel</text></div>
+                                    <div class="hour-row">
+                                        @foreach (var hour in HourBars())
+                                        {
+                                            <div @key="hour.Key" class="hour-bar @(hour.Peak ? "hour-peak" : hour.Count > 0 ? "hour-bar-on" : "")" style="height:@(hour.Height)px"></div>
+                                        }
+                                    </div>
+                                    <div class="hour-scale"><text class="hour-scale-text">00</text><text class="hour-scale-text">06</text><text class="hour-scale-text">12</text><text class="hour-scale-text">18</text><text class="hour-scale-text">23</text></div>
+                                </div>
+                            }
+                        }
+                        else if (_rightTab.Value == "tables")
+                        {
+                            <div class="tbl-controls">
+                                <div class="tbl-seg">
+                                    <AwAUI.UI.Button id="tbl-src-members" class="tbl-seg-btn @(_tableSource.Value == "members" ? "tbl-seg-on" : "")" @onclick="() => PickTableSource(0)">成员</AwAUI.UI.Button>
+                                    <AwAUI.UI.Button id="tbl-src-messages" class="tbl-seg-btn @(_tableSource.Value == "messages" ? "tbl-seg-on" : "")" @onclick="() => PickTableSource(1)">消息</AwAUI.UI.Button>
+                                    <AwAUI.UI.Button id="tbl-src-files" class="tbl-seg-btn @(_tableSource.Value == "files" ? "tbl-seg-on" : "")" @onclick="() => PickTableSource(2)">文件</AwAUI.UI.Button>
+                                </div>
+                                <input id="tbl-search" class="tbl-search" placeholder="筛选当前表格…" @bind="_tableQuery" @onchange="OnTableQueryChange" />
+                                <div class="tbl-chips">
+                                    @foreach (var col in TableColumns())
+                                    {
+                                        <AwAUI.UI.Button id="tbl-chip-@col.Key" @key="col.Key" class="tbl-chip @(ColVisible(col.Index) ? "tbl-chip-on" : "") @(col.Locked ? "tbl-chip-lock" : "")" @onclick="() => ToggleCol(col.Index)" title="@ColChipTitle(col)">@col.Label</AwAUI.UI.Button>
+                                    }
+                                </div>
+                                <div class="tbl-foot">
+                                    <AwAUI.UI.Button id="tbl-prev" class="tbl-page-btn" @onclick="TablePrev">上一页</AwAUI.UI.Button>
+                                    <text class="tbl-page-info">@(TablePageIndex + 1) / @TablePageCount 页 · @TableTotal 行</text>
+                                    <AwAUI.UI.Button id="tbl-next" class="tbl-page-btn" @onclick="TableNext">下一页</AwAUI.UI.Button>
+                                </div>
+                                <div class="tbl-foot">
+                                    <AwAUI.UI.Button id="tbl-size" class="tbl-page-btn" @onclick="CyclePageSize">每页 @_tablePageSize.Value 行</AwAUI.UI.Button>
+                                    <text class="tbl-sort-note">@TableSourceLabel · @TableSortLabel</text>
+                                    <AwAUI.UI.Button id="tbl-export" class="tbl-export @(_tableCopied.Value ? "tbl-export-on" : "")" @onclick="ExportTable">@(_tableCopied.Value ? "已复制 ✓" : "导出 CSV")</AwAUI.UI.Button>
+                                </div>
+                            </div>
+                            <div class="tbl-wrap">
+                                <div class="tbl-head">
+                                    @foreach (var col in VisibleColumns())
+                                    {
+                                        <AwAUI.UI.Button id="tbl-th-@col.Key" @key="col.Key" class="th @col.Class @(_tableSort.Value == col.Key ? "th-on" : "")" @onclick="() => SortTable(col.Index)">
+                                            <text class="th-text">@TableHeaderLabel(col)</text>
+                                        </AwAUI.UI.Button>
+                                    }
+                                </div>
+                                @if (TableTotal == 0)
+                                {
+                                    <div class="tbl-empty"><text class="tbl-empty-text">没有匹配的行</text></div>
+                                }
+                                @foreach (var row in TablePageRows())
+                                {
+                                    <div @key="row.Key" class="tr">
+                                        @foreach (var cell in row.Cells)
+                                        {
+                                            <text @key="cell.Index" class="tcell @cell.Class">@cell.Text</text>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
                         else
                         {
                             <div class="panel-summary">
@@ -511,7 +635,7 @@
                                 </div>
                             }
                         }
-                    </div>
+                    </Div>
                     <div class="local-note"><div class="local-line"></div><text class="caps">SESSION ONLY</text><text class="small local-copy">消息与文件仅保存在房主内存中，关闭房间后清空。</text></div>
                 }
             </div>
@@ -839,7 +963,7 @@
 .rtab { flex: 1; height: 26px; border-radius: 9px; border: 1px solid transparent; background-color: transparent; color: #666978; font-size: 10px; font-weight: 600; cursor: pointer; padding: 0; transition: background-color 240ms ease, color 200ms ease, transform 240ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 240ms ease; }
 .rtab:hover { background-color: rgba(255,255,255,0.68); } .rtab:active { transform: scale(0.94); transition-duration: 90ms; }
 .rtab.on { background-image: linear-gradient(150deg,#2c2c34,#141418); color: #ffffff; border-color: rgba(255,255,255,0.14); box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 10px rgba(15,15,30,0.22); }
-.panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 1px 4px; display: flex; flex-direction: column; }
+.panel-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 1px 4px; display: block; }
 .panel-empty { padding: 15px 10px; border-radius: 15px; border: 1px dashed rgba(140,150,180,0.4); background-color: rgba(255,255,255,0.35); display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; margin-bottom: 8px; } .empty-title { font-size: 12px; font-weight: 700; color: #4b4d5c; }
 .panel-summary { gap: 6px; margin-bottom: 8px; } .summary-tile { flex: 1; padding: 8px 6px; border-radius: 13px; border: 1px solid rgba(255,255,255,0.9); background-color: rgba(255,255,255,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 12px rgba(40,55,110,0.06); display: flex; flex-direction: column; align-items: center; gap: 1px; } .summary-num { font-size: 14px; font-weight: 700; color: #1d1e26; } .summary-label { font-size: 9px; color: #8a8c98; }
 
@@ -903,6 +1027,84 @@
 .local-note { display: flex; flex-direction: column; gap: 4px; padding-bottom: 1px; margin-top: 4px; } .local-line { height: 1px; background-color: rgba(120,130,165,0.2); margin-bottom: 3px; }
 .statusbar { height: 24px; flex-shrink: 0; margin: 0; padding: 0 14px; justify-content: space-between; gap: 8px; border-top: 1px solid rgba(70,90,150,0.10); background-color: rgba(255,255,255,0.2); } .status-text { color: #8a8d9a; font-size: 8px; letter-spacing: 0.7px; font-weight: 600; }
 
+@keyframes col-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+.rtabs-sub { margin-top: 0; }
+.layout-mobile .rtabs-sub { margin-top: 0; }
+.chart-kpis { display: flex; flex-direction: row; gap: 5px; margin-bottom: 7px; }
+.chart-kpi { flex: 1; padding: 7px 0; border-radius: 12px; border: 1px solid rgba(255,255,255,0.9); background-color: rgba(255,255,255,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 4px 12px rgba(40,55,110,0.06); display: flex; flex-direction: column; align-items: center; gap: 1px; animation: rise-in 420ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.chart-kpi-v { font-size: 14px; font-weight: 700; color: #1d1e26; }
+.chart-kpi-l { font-size: 8px; color: #8a8c98; }
+.chart-card { padding: 10px; margin-bottom: 7px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.9); background-color: rgba(255,255,255,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 6px 16px rgba(40,55,110,0.07); display: flex; flex-direction: column; gap: 7px; animation: rise-in 460ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.chart-head { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
+.chart-sub { font-size: 9px; color: #8b8d9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trend-row { display: flex; flex-direction: row; align-items: flex-end; gap: 5px; }
+.trend-col { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.trend-val { height: 12px; font-size: 8px; font-weight: 700; color: #6b6e7d; }
+.trend-wrap { width: 100%; height: 54px; display: flex; flex-direction: row; align-items: flex-end; justify-content: center; }
+.trend-bar { width: 16px; border-radius: 6px 6px 4px 4px; background-color: rgba(120,135,180,0.2); transform-origin: center bottom; animation: col-grow 560ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.trend-bar-on { background-image: linear-gradient(180deg,#7aa2ff,#244bff); box-shadow: inset 0 1px 0 rgba(255,255,255,0.45), 0 4px 10px rgba(36,75,255,0.26); }
+.chan-bar { width: 22px; }
+.chan-bar.tile-mint { background-image: linear-gradient(180deg,#7fe8c4,#2fbf8f); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 4px 10px rgba(47,191,143,0.24); }
+.chan-bar.tile-lilac { background-image: linear-gradient(180deg,#b0a3ff,#6d5dfc); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 4px 10px rgba(109,93,252,0.24); }
+.chan-bar.tile-butter { background-image: linear-gradient(180deg,#ffd96b,#f5b400); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 4px 10px rgba(245,180,0,0.24); }
+.trend-label { max-width: 100%; font-size: 8px; color: #8b8d9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.donut-row { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 2px 0; }
+.donut { width: 104px; height: 104px; border-radius: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; box-shadow: inset 0 1px 0 rgba(255,255,255,0.4), 0 8px 18px rgba(40,55,110,0.12); animation: pop-in 520ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.donut-hole { width: 72px; height: 72px; border-radius: 36px; background-color: #ffffff; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: inset 0 2px 5px rgba(40,55,110,0.08); }
+.donut-total { font-size: 19px; font-weight: 700; color: #1d1e26; }
+.donut-cap { font-size: 8px; color: #8a8c98; }
+.donut-legend { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.legend-row { display: flex; flex-direction: row; align-items: center; gap: 5px; }
+.legend-dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; box-shadow: inset 0 1px 0 rgba(255,255,255,0.4); }
+.legend-name { flex: 1; min-width: 0; font-size: 10px; font-weight: 600; color: #33343e; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.legend-pct { font-size: 9px; font-weight: 700; color: #6b6e7d; }
+.hour-row { display: flex; flex-direction: row; align-items: flex-end; gap: 2px; height: 28px; }
+.hour-bar { flex: 1; border-radius: 2px; background-color: rgba(120,135,180,0.2); }
+.hour-bar-on { background-image: linear-gradient(180deg,#ff9cc4,#ff5d9e); box-shadow: 0 2px 6px rgba(255,93,158,0.24); }
+.hour-peak { background-image: linear-gradient(180deg,#ffd96b,#f5b400); box-shadow: 0 2px 8px rgba(245,180,0,0.3); }
+.hour-scale { display: flex; flex-direction: row; justify-content: space-between; }
+.hour-scale-text { font-size: 8px; color: #9a9caa; }
+.tbl-controls { padding: 9px; margin-bottom: 7px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.9); background-color: rgba(255,255,255,0.6); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 5px 14px rgba(40,55,110,0.07); display: flex; flex-direction: column; gap: 6px; animation: rise-in 420ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.tbl-seg { display: flex; flex-direction: row; gap: 2px; padding: 2px; border-radius: 10px; background-color: rgba(225,231,246,0.7); border: 1px solid rgba(255,255,255,0.8); }
+.tbl-seg-btn { flex: 1; height: 24px; border-radius: 8px; border: 1px solid transparent; background-color: transparent; color: #666978; font-size: 10px; font-weight: 600; cursor: pointer; padding: 0; transition: background-color 220ms ease, color 200ms ease, transform 240ms cubic-bezier(0.34,1.56,0.64,1); }
+.tbl-seg-btn:hover { background-color: rgba(255,255,255,0.7); }
+.tbl-seg-btn:active { transform: scale(0.94); transition-duration: 90ms; }
+.tbl-seg-on { background-image: linear-gradient(150deg,#2c2c34,#141418); color: #ffffff; box-shadow: inset 0 1px 0 rgba(255,255,255,0.22), 0 3px 8px rgba(15,15,30,0.2); }
+.tbl-search { width: 100%; height: 28px; padding: 0 9px; border: 1px solid rgba(190,196,214,0.65); border-radius: 9px; background-color: rgba(255,255,255,0.85); color: #22232a; font-size: 10px; box-shadow: inset 0 1px 2px rgba(40,55,110,0.06); }
+.tbl-search:focus { border-color: rgba(52,88,255,0.8); box-shadow: 0 0 0 3px rgba(48,86,255,0.12); }
+.tbl-chips { display: flex; flex-direction: row; gap: 4px; }
+.tbl-chip { flex: 1; height: 23px; border-radius: 8px; border: 1px solid rgba(190,196,214,0.55); background-color: rgba(255,255,255,0.55); color: #9a9caa; font-size: 9px; font-weight: 600; cursor: pointer; padding: 0; transition: background-color 200ms ease, color 200ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
+.tbl-chip:hover { background-color: #ffffff; }
+.tbl-chip:active { transform: scale(0.94); transition-duration: 90ms; }
+.tbl-chip-on { background-color: #eef2ff; border-color: rgba(36,75,255,0.35); color: #244bff; }
+.tbl-chip-lock { opacity: 0.72; }
+.tbl-foot { display: flex; flex-direction: row; align-items: center; gap: 5px; }
+.tbl-page-btn { height: 24px; padding: 0 7px; border-radius: 8px; border: 1px solid rgba(190,196,214,0.6); background-color: rgba(255,255,255,0.7); color: #33343e; font-size: 9px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background-color 200ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
+.tbl-page-btn:hover { background-color: #ffffff; }
+.tbl-page-btn:active { transform: scale(0.94); transition-duration: 90ms; }
+.tbl-page-info { flex: 1; text-align: center; font-size: 9px; color: #6b6e7d; font-weight: 600; white-space: nowrap; }
+.tbl-sort-note { flex: 1; min-width: 0; font-size: 8px; color: #8b8d9a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tbl-export { height: 24px; padding: 0 8px; border-radius: 8px; border: 1px solid rgba(36,75,255,0.28); background-color: #eef2ff; color: #244bff; font-size: 9px; font-weight: 700; cursor: pointer; white-space: nowrap; transition: background-color 200ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
+.tbl-export:hover { background-color: #e0e8ff; }
+.tbl-export:active { transform: scale(0.94); transition-duration: 90ms; }
+.tbl-export-on { background-color: #e3f8ee; border-color: rgba(47,191,143,0.4); color: #1f9d74; }
+.tbl-wrap { border-radius: 15px; border: 1px solid rgba(255,255,255,0.9); background-color: rgba(255,255,255,0.55); box-shadow: inset 0 1px 0 rgba(255,255,255,0.95), 0 5px 14px rgba(40,55,110,0.07); overflow: hidden; animation: rise-in 460ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.tbl-head { display: flex; flex-direction: row; align-items: center; height: 28px; padding: 0 6px; background-color: rgba(236,240,252,0.8); border-bottom: 1px solid rgba(120,130,165,0.16); }
+.th { height: 24px; border: 0; background-color: transparent; color: #6b6e7d; font-size: 9px; font-weight: 700; cursor: pointer; padding: 0 3px; border-radius: 7px; transition: background-color 180ms ease, color 180ms ease; }
+.th:hover { background-color: rgba(255,255,255,0.8); color: #244bff; }
+.th-on { color: #244bff; }
+.th-text { font-size: 9px; font-weight: 700; color: inherit; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tr { display: flex; flex-direction: row; align-items: center; min-height: 30px; padding: 0 6px; border-bottom: 1px solid rgba(120,130,165,0.12); transition: background-color 180ms ease; animation: rise-in 360ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.tr:hover { background-color: rgba(255,255,255,0.78); }
+.tcell { font-size: 10px; color: #33343e; padding: 4px 3px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tc-fill { flex: 1.5; min-width: 0; font-weight: 600; }
+.tc-num { flex: 0.62; text-align: right; color: #4b4d5c; }
+.tc-size { flex: 0.7; text-align: right; color: #6b6e7d; }
+.tc-time { flex: 0.95; color: #6b6e7d; }
+.tc-sender { flex: 0.68; color: #4b4d5c; }
+.tc-chan { flex: 0.9; color: #6b6e7d; font-size: 9px; }
+.tbl-empty { padding: 16px 8px; text-align: center; }
+.tbl-empty-text { font-size: 10px; color: #8b8d9a; }
 @media (max-width: 1120px) { .sidebar { width: 212px; } .rail { width: 38px; } .right { width: 236px; } .hero-title { font-size: 30px; } .hero-art { width: 236px; } .ribbon-art { width: 232px; height: 163px; } .entry { padding-left: 18px; padding-right: 18px; } .feature-copy .small { display: none; } .form-grid { flex-direction: column; } .tool-label { display: none; } }
 @media (max-width: 900px) { .sidebar { width: 182px; } .right { width: 196px; } .hero-art { display: none; } .brand-sub { display: none; } .chat-head, .composer-area, .transcript-body { padding-left: 12px; padding-right: 12px; } .statusbar { margin-left: 10px; margin-right: 10px; } .feature-card { padding-left: 6px; padding-right: 6px; } .promo-title { font-size: 19px; } .live { display: none; } }
 .mobile-only, .compact-only, .mobile-me, .mobile-tabs { display: none; }
@@ -1045,5 +1247,5 @@
 .jump-latest:hover { transform: translateY(-2px); }
 .jump-text { font-size: 10px; font-weight: 700; }
 
-@media (prefers-reduced-motion: reduce) { .orb, .eyebrow-chip, .eyebrow-dot, .hero-kicker, .hero-title, .hero-sub, .hero-art, .ribbon-art, .entry-form, .feature-card, .feature-icon, .channel, .side-hero, .hero-orbit, .chat-head, .intro, .message, .promo-card, .promo-spark, .tip-card, .invite-card, .member-row, .notice, .unread, .copy-main.copied, .live-on .lamp, .user-dot.online, .nav-orb, .tag-dot, .avatar-editor, .emoji-tray, .file-row, .timeline-card, .stat-row, .stats-hero, .notice-card, .recalled-pill, .stat-bar { animation: none; } .primary, .dark, .outline, .copy, .feature-card, .tip-card, .promo-card, .channel, .bubble, .avatar, .field, .composer, .icon-btn, .rtab, .tool-btn, .file-download, .file-save, .rail-btn, .zoom-label, .emoji-btn, .ae-option, .tone-swatch { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .orb, .eyebrow-chip, .eyebrow-dot, .hero-kicker, .hero-title, .hero-sub, .hero-art, .ribbon-art, .entry-form, .feature-card, .feature-icon, .channel, .side-hero, .hero-orbit, .chat-head, .intro, .message, .promo-card, .promo-spark, .tip-card, .invite-card, .member-row, .notice, .unread, .copy-main.copied, .live-on .lamp, .user-dot.online, .nav-orb, .tag-dot, .avatar-editor, .emoji-tray, .file-row, .timeline-card, .stat-row, .stats-hero, .notice-card, .recalled-pill, .stat-bar, .chart-kpi, .chart-card, .trend-bar, .donut, .tbl-controls, .tbl-wrap, .tr { animation: none; } .primary, .dark, .outline, .copy, .feature-card, .tip-card, .promo-card, .channel, .bubble, .avatar, .field, .composer, .icon-btn, .rtab, .tool-btn, .file-download, .file-save, .rail-btn, .zoom-label, .emoji-btn, .ae-option, .tone-swatch, .tbl-seg-btn, .tbl-chip, .tbl-page-btn, .tbl-export, .th, .tr { transition: none; } }
 </style>
