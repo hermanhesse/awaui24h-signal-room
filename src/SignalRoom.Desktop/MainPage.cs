@@ -15,6 +15,22 @@ public partial class MainPage
     public static readonly string[] AvatarChoices = ["🦊", "🐼", "🐱", "🐰", "🐻", "🐨", "🦁", "🐯", "🐸", "🐧", "🦄", "🐙"];
     public sealed record EmojiRow(string Key, string[] Items);
     public static readonly EmojiRow[] EmojiRows = [new("top", EmojiChoices[..12]), new("bottom", EmojiChoices[12..])];
+    public sealed record VkRow(string Key, string[] Keys);
+    public static readonly string[] VkPhrases = ["你好", "收到", "谢谢", "稍等", "好的", "没问题"];
+    public static readonly string[] VkDigits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+    public static readonly VkRow[] VkLetterRows =
+    [
+        new("q", ["q", "w", "e", "r", "t", "y", "u", "i", "o", "p"]),
+        new("a", ["a", "s", "d", "f", "g", "h", "j", "k", "l"]),
+        new("z", ["z", "x", "c", "v", "b", "n", "m", ",", "."])
+    ];
+    public static readonly VkRow[] VkSymbolRows =
+    [
+        new("p1", ["，", "。", "？", "！", "、", "：", "；", "“", "”", "（", "）"]),
+        new("p2", ["《", "》", "【", "】", "「", "」", "…", "—", "·", "～", "＋"]),
+        new("s3", ["@", "#", "￥", "%", "&", "*", "/", "\\", "(", ")"]),
+        new("s4", ["-", "_", "=", "+", "<", ">", "|", "^", "~"])
+    ];
     readonly State<int> _mode = new(0);
     readonly State<bool> _demo = new(false), _busy = new(false), _sending = new(false), _healthy = new(false), _copied = new(false);
     readonly State<string> _nickname = new(""), _inviteText = new(""), _draft = new(""), _notice = new(""), _channel = new("general");
@@ -29,6 +45,7 @@ public partial class MainPage
     readonly State<string> _mobilePage = new("chat");
     readonly State<bool> _rightOpen = new(false);
     readonly State<bool> _emojiOpen = new(false), _avatarOpen = new(false), _uploading = new(false), _announcing = new(false);
+    readonly State<bool> _vkOpen = new(false), _vkShift = new(false), _vkSymbols = new(false);
     readonly State<string> _avatar = new(""), _avatarDraft = new(""), _announcementDraft = new("");
     readonly State<int> _avatarTone = new(-1), _avatarToneDraft = new(0);
     readonly State<string> _savingId = new("");
@@ -374,8 +391,52 @@ public partial class MainPage
     void Attach() => _ = AttachAsync();
     void PublishNotice() => _ = PublishNoticeAsync();
     void ApplyAvatar() => _ = ApplyAvatarAsync();
-    void ToggleEmoji() => _emojiOpen.Value = !_emojiOpen.Peek();
+    void ToggleEmoji()
+    {
+        var open = !_emojiOpen.Peek();
+        _emojiOpen.Value = open;
+        if (open) _vkOpen.Value = false;
+    }
     void InsertEmoji(string emoji) { _draft.Value = _draft.Peek() + emoji; NoteTyping(); }
+
+    void ToggleVk()
+    {
+        var open = !_vkOpen.Peek();
+        _vkOpen.Value = open;
+        if (open) { _emojiOpen.Value = false; _avatarOpen.Value = false; }
+    }
+    string VkKeyLabel(string key) => _vkShift.Peek() && key.Length == 1 && char.IsLetter(key[0]) ? key.ToUpperInvariant() : key;
+    void VkKeyPress(string key)
+    {
+        var shifted = _vkShift.Peek();
+        VkInsert(VkKeyLabel(key));
+        if (shifted) _vkShift.Value = false;
+    }
+    void VkInsert(string text)
+    {
+        var draft = _draft.Peek();
+        if (draft.Length + text.Length > 1000) { _notice.Value = "每条消息最多 1000 个字符。"; return; }
+        _draft.Value = draft + text;
+        NoteTyping();
+    }
+    void VkSpace() => VkInsert(" ");
+    void VkBackspace()
+    {
+        var draft = _draft.Peek();
+        if (draft.Length == 0) return;
+        var info = new StringInfo(draft);
+        var last = info.SubstringByTextElements(info.LengthInTextElements - 1);
+        _draft.Value = draft[..^last.Length];
+        NoteTyping();
+    }
+    void VkClear() => _draft.Value = "";
+    void VkToggleShift() => _vkShift.Value = !_vkShift.Peek();
+    void VkToggleSymbols()
+    {
+        _vkSymbols.Value = !_vkSymbols.Peek();
+        _vkShift.Value = false;
+    }
+    void VkSend() => Send();
     void OnDraftChange(InputEvent _) => NoteTyping();
     void OnDraftKey(KeyEvent e)
     {
@@ -393,11 +454,12 @@ public partial class MainPage
     void CancelPanels()
     {
         _emojiOpen.Value = false;
+        _vkOpen.Value = false;
         _avatarOpen.Value = false;
         CloseSearch();
         CancelReply();
     }
-    void OpenSearch() { _searchOpen.Value = true; _emojiOpen.Value = false; _avatarOpen.Value = false; }
+    void OpenSearch() { _searchOpen.Value = true; _emojiOpen.Value = false; _vkOpen.Value = false; _avatarOpen.Value = false; }
     void CloseSearch()
     {
         _searchOpen.Value = false;
@@ -529,6 +591,7 @@ public partial class MainPage
         _rightOpen.Value = false;
         _avatarOpen.Value = false;
         _emojiOpen.Value = false;
+        _vkOpen.Value = false;
         if (layout == "mobile")
         {
             if (_zoom.Peek() != 100) SetZoom(100);
@@ -555,7 +618,7 @@ public partial class MainPage
     void MobileGo(string page)
     {
         _avatarOpen.Value = false;
-        if (page != "chat") _emojiOpen.Value = false;
+        if (page != "chat") { _emojiOpen.Value = false; _vkOpen.Value = false; }
         _mobilePage.Value = page;
     }
     void FormatBold() => WrapFormat("**", "**", "加粗文字");
@@ -1307,6 +1370,9 @@ public partial class MainPage
             _announcing.Value = false;
             _savingId.Value = "";
             _emojiOpen.Value = false;
+            _vkOpen.Value = false;
+            _vkShift.Value = false;
+            _vkSymbols.Value = false;
             _avatarOpen.Value = false;
             _drafts.Clear();
             _searchOpen.Value = false;

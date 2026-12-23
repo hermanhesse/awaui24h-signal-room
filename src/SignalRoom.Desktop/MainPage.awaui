@@ -299,6 +299,67 @@
                                 }
                             </div>
                         }
+                        @if (_vkOpen.Value)
+                        {
+                            <div class="vk-tray" role="group" aria-label="屏幕键盘">
+                                <div class="vk-head">
+                                    <text class="vk-title">屏幕键盘</text>
+                                    <text class="vk-hint">@(_vkSymbols.Value ? "符号页 · 点击插入" : "鼠标点按即可输入")</text>
+                                    <div class="vk-head-fill"></div>
+                                    <AwAUI.UI.Button id="vk-clear" class="vk-mini" @onclick="VkClear" title="清空输入">清空</AwAUI.UI.Button>
+                                    <AwAUI.UI.Button id="vk-close" class="vk-mini vk-close" @onclick="ToggleVk" title="收起键盘">✕</AwAUI.UI.Button>
+                                </div>
+                                <div class="vk-phrases">
+                                    @foreach (var phrase in VkPhrases)
+                                    {
+                                        <AwAUI.UI.Button @key="phrase" class="vk-phrase" @onclick="() => VkInsert(phrase)" title="插入短语">@phrase</AwAUI.UI.Button>
+                                    }
+                                </div>
+                                @if (!_vkSymbols.Value)
+                                {
+                                    <div class="vk-row">
+                                        @foreach (var digit in VkDigits)
+                                        {
+                                            <AwAUI.UI.Button @key="digit" class="vk-key" @onclick="() => VkKeyPress(digit)">@digit</AwAUI.UI.Button>
+                                        }
+                                        <AwAUI.UI.Button id="vk-backspace" class="vk-key vk-key-fn" @onclick="VkBackspace" title="退格">⌫</AwAUI.UI.Button>
+                                    </div>
+                                    @foreach (var row in VkLetterRows)
+                                    {
+                                        <div @key="row.Key" class="vk-row">
+                                            @foreach (var key in row.Keys)
+                                            {
+                                                <AwAUI.UI.Button @key="key" class="vk-key" @onclick="() => VkKeyPress(key)">@VkKeyLabel(key)</AwAUI.UI.Button>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="vk-row">
+                                        <AwAUI.UI.Button id="vk-shift" class="vk-key vk-key-fn @(_vkShift.Value ? "vk-on" : "")" @onclick="VkToggleShift" title="切换大写">⇧</AwAUI.UI.Button>
+                                        <AwAUI.UI.Button class="vk-key vk-key-space" @onclick="VkSpace" title="空格">空格</AwAUI.UI.Button>
+                                        <AwAUI.UI.Button id="vk-layer" class="vk-key vk-key-fn" @onclick="VkToggleSymbols" title="切换符号页">?123</AwAUI.UI.Button>
+                                        <AwAUI.UI.Button id="vk-send" class="vk-key vk-send" @onclick="VkSend" title="发送消息">发送 ↵</AwAUI.UI.Button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    @foreach (var row in VkSymbolRows)
+                                    {
+                                        <div @key="row.Key" class="vk-row">
+                                            @foreach (var key in row.Keys)
+                                            {
+                                                <AwAUI.UI.Button @key="key" class="vk-key" @onclick="() => VkKeyPress(key)">@key</AwAUI.UI.Button>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="vk-row">
+                                        <AwAUI.UI.Button id="vk-backspace" class="vk-key vk-key-fn" @onclick="VkBackspace" title="退格">⌫</AwAUI.UI.Button>
+                                        <AwAUI.UI.Button class="vk-key vk-key-space" @onclick="VkSpace" title="空格">空格</AwAUI.UI.Button>
+                                        <AwAUI.UI.Button id="vk-layer" class="vk-key vk-key-fn vk-on" @onclick="VkToggleSymbols" title="返回字母页">ABC</AwAUI.UI.Button>
+                                        <AwAUI.UI.Button id="vk-send" class="vk-key vk-send" @onclick="VkSend" title="发送消息">发送 ↵</AwAUI.UI.Button>
+                                    </div>
+                                }
+                            </div>
+                        }
                         <div class="composer">
                             @if (_replyTo.Value is not null)
                             {
@@ -322,6 +383,10 @@
                                 <AwAUI.UI.Button id="attach-file" class="tool-btn @(_uploading.Value ? "tool-on" : "")" @onclick="Attach" title="添加附件">
                                     <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7-7L13 4.5a3.3 3.3 0 0 1 4.7 4.7l-7.9 7.9a1.6 1.6 0 0 1-2.3-2.3l7.2-7.2"/></svg>
                                     <text class="tool-label">@(_uploading.Value ? "上传中…" : "附件")</text>
+                                </AwAUI.UI.Button>
+                                <AwAUI.UI.Button id="vk-toggle" class="tool-btn @(_vkOpen.Value ? "tool-on" : "")" @onclick="ToggleVk" title="屏幕键盘（鼠标输入）">
+                                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M10.5 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg>
+                                    <text class="tool-label">键盘</text>
                                 </AwAUI.UI.Button>
                                 <div class="tool-sep"></div>
                                 <AwAUI.UI.Button id="fmt-bold" class="tool-btn tool-glyph-btn" @onclick="FormatBold" title="加粗：**文字**"><text class="tool-glyph">B</text></AwAUI.UI.Button>
@@ -942,6 +1007,28 @@
 .emoji-row { display: flex; flex-direction: row; justify-content: space-between; gap: 3px; }
 .emoji-btn { width: 30px; height: 30px; flex-shrink: 0; border-radius: 9px; border: 1px solid transparent; background-color: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; transition: transform 240ms cubic-bezier(0.34,1.56,0.64,1), background-color 180ms ease; }
 .emoji-btn:hover { background-color: rgba(36,75,255,0.09); transform: translateY(-2px) scale(1.14); } .emoji-btn:active { transform: scale(0.9); transition-duration: 90ms; }
+.vk-tray { display: flex; flex-direction: column; gap: 5px; padding: 8px 9px 9px; margin-bottom: 7px; border-radius: 15px; border: 1px solid rgba(255,255,255,0.92); background-color: rgba(255,255,255,0.78); box-shadow: inset 0 1px 0 rgba(255,255,255,0.98), 0 10px 24px rgba(45,65,130,0.12); animation: tray-in 300ms cubic-bezier(0.32,0.72,0,1) backwards; }
+.vk-head { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.vk-title { font-size: 10px; font-weight: 700; color: #3b3e4d; }
+.vk-hint { font-size: 9px; color: #8b8d9a; }
+.vk-head-fill { flex: 1; }
+.vk-mini { height: 22px; padding: 0 8px; border-radius: 8px; border: 1px solid rgba(190,196,214,0.55); background-color: rgba(255,255,255,0.7); color: #5c5f6e; font-size: 9px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: background-color 180ms ease, color 180ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
+.vk-mini:hover { background-color: #ffffff; color: #244bff; }
+.vk-mini:active { transform: scale(0.92); transition-duration: 90ms; }
+.vk-close { width: 22px; padding: 0; }
+.vk-phrases { display: flex; flex-direction: row; gap: 4px; }
+.vk-phrase { flex: 1; height: 24px; border-radius: 8px; border: 1px solid rgba(36,75,255,0.16); background-color: rgba(238,242,255,0.75); color: #3550c8; font-size: 9px; font-weight: 600; cursor: pointer; padding: 0; white-space: nowrap; transition: background-color 180ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1); }
+.vk-phrase:hover { background-color: #e3eaff; transform: translateY(-1px); }
+.vk-phrase:active { transform: scale(0.94); transition-duration: 90ms; }
+.vk-row { display: flex; flex-direction: row; gap: 4px; }
+.vk-key { flex: 1; min-width: 0; height: 28px; border-radius: 9px; border: 1px solid rgba(196,202,220,0.6); background-color: rgba(255,255,255,0.86); color: #23242c; font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 2px rgba(40,55,110,0.08), inset 0 1px 0 rgba(255,255,255,0.95); transition: background-color 160ms ease, color 160ms ease, transform 220ms cubic-bezier(0.34,1.56,0.64,1), box-shadow 200ms ease; }
+.vk-key:hover { background-color: #ffffff; color: #244bff; transform: translateY(-1px); box-shadow: 0 3px 8px rgba(40,55,110,0.14), inset 0 1px 0 #ffffff; }
+.vk-key:active { transform: scale(0.92); transition-duration: 80ms; }
+.vk-key-fn { flex: 1.35; background-color: rgba(236,240,252,0.85); color: #4b4e5e; font-size: 11px; }
+.vk-key-fn.vk-on { background-color: #244bff; border-color: #244bff; color: #ffffff; box-shadow: 0 4px 10px rgba(36,75,255,0.28); }
+.vk-key-space { flex: 2.4; font-size: 10px; color: #5c5f6e; }
+.vk-send { flex: 1.5; background-image: linear-gradient(150deg, #4a6bff, #244bff); border-color: rgba(36,75,255,0.7); color: #ffffff; font-size: 11px; font-weight: 700; box-shadow: 0 4px 12px rgba(36,75,255,0.3), inset 0 1px 0 rgba(255,255,255,0.35); }
+.vk-send:hover { background-image: linear-gradient(150deg, #5b79ff, #2f55ff); color: #ffffff; }
 .emoji-glyph { font-size: 17px; }
 
 .right { width: 272px; flex-shrink: 0; padding: 13px 11px 9px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid rgba(70,90,150,0.10); background-color: rgba(248,250,255,0.24); }
@@ -1172,6 +1259,10 @@
 .layout-mobile .transcript-body { padding: 10px 12px 8px; }
 .layout-mobile .message-body { max-width: 82%; }
 .layout-mobile .composer-area { padding: 8px 10px 10px; }
+.layout-mobile .vk-tray { padding: 7px 7px 8px; gap: 4px; }
+.layout-mobile .vk-row { gap: 3px; }
+.layout-mobile .vk-key { height: 27px; font-size: 11px; border-radius: 8px; }
+.layout-mobile .vk-phrase { font-size: 8px; }
 .layout-mobile .composer-foot { display: none; }
 .layout-mobile .emoji-tray { padding: 7px 8px; }
 .layout-mobile .emoji-btn { width: 27px; height: 27px; }
@@ -1247,5 +1338,5 @@
 .jump-latest:hover { transform: translateY(-2px); }
 .jump-text { font-size: 10px; font-weight: 700; }
 
-@media (prefers-reduced-motion: reduce) { .orb, .eyebrow-chip, .eyebrow-dot, .hero-kicker, .hero-title, .hero-sub, .hero-art, .ribbon-art, .entry-form, .feature-card, .feature-icon, .channel, .side-hero, .hero-orbit, .chat-head, .intro, .message, .promo-card, .promo-spark, .tip-card, .invite-card, .member-row, .notice, .unread, .copy-main.copied, .live-on .lamp, .user-dot.online, .nav-orb, .tag-dot, .avatar-editor, .emoji-tray, .file-row, .timeline-card, .stat-row, .stats-hero, .notice-card, .recalled-pill, .stat-bar, .chart-kpi, .chart-card, .trend-bar, .donut, .tbl-controls, .tbl-wrap, .tr { animation: none; } .primary, .dark, .outline, .copy, .feature-card, .tip-card, .promo-card, .channel, .bubble, .avatar, .field, .composer, .icon-btn, .rtab, .tool-btn, .file-download, .file-save, .rail-btn, .zoom-label, .emoji-btn, .ae-option, .tone-swatch, .tbl-seg-btn, .tbl-chip, .tbl-page-btn, .tbl-export, .th, .tr { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .orb, .eyebrow-chip, .eyebrow-dot, .hero-kicker, .hero-title, .hero-sub, .hero-art, .ribbon-art, .entry-form, .feature-card, .feature-icon, .channel, .side-hero, .hero-orbit, .chat-head, .intro, .message, .promo-card, .promo-spark, .tip-card, .invite-card, .member-row, .notice, .unread, .copy-main.copied, .live-on .lamp, .user-dot.online, .nav-orb, .tag-dot, .avatar-editor, .emoji-tray, .file-row, .timeline-card, .stat-row, .stats-hero, .notice-card, .recalled-pill, .stat-bar, .chart-kpi, .chart-card, .trend-bar, .donut, .tbl-controls, .tbl-wrap, .tr, .vk-tray { animation: none; } .primary, .dark, .outline, .copy, .feature-card, .tip-card, .promo-card, .channel, .bubble, .avatar, .field, .composer, .icon-btn, .rtab, .tool-btn, .file-download, .file-save, .rail-btn, .zoom-label, .emoji-btn, .ae-option, .tone-swatch, .tbl-seg-btn, .tbl-chip, .tbl-page-btn, .tbl-export, .th, .tr, .vk-mini, .vk-phrase, .vk-key { transition: none; } }
 </style>
